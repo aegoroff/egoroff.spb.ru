@@ -19,7 +19,6 @@ use futures::lock::Mutex;
 use indie::RequireIndieAuthorizationLayer;
 use kernel::blog::Blog;
 use kernel::database::Database;
-use kernel::domain::{ApiResult, SmallPost};
 use kernel::downloads::Downloads;
 use kernel::graph::SiteGraph;
 use kernel::session::SqliteSessionStore;
@@ -63,7 +62,6 @@ impl Modify for SecurityAddon {
 #[derive(OpenApi)]
 #[openapi(
         paths(
-            handlers::blog::serve_posts_api,
             handlers::portfolio::serve_downloadable_files,
             handlers::search::serve_search_api,
             handlers::micropub::serve_index_get,
@@ -74,7 +72,7 @@ impl Modify for SecurityAddon {
             handlers::indie::serve_token_validate,
         ),
         components(
-            schemas(SmallPost, ApiResult<SmallPost>, micropub::MicropubConfig, micropub::SyndicateTo, micropub::MicropubFormError, indie::TokenValidationResult, indie::IndieToken, indie::TokenRequest, handlers::micropub::MediaResponse),
+            schemas(micropub::MicropubConfig, micropub::SyndicateTo, micropub::MicropubFormError, indie::TokenValidationResult, indie::IndieToken, indie::TokenRequest, handlers::micropub::MediaResponse),
         ),
         modifiers(&SecurityAddon),
         tags(
@@ -237,7 +235,6 @@ fn public_api() -> Router<Arc<PageContext<'static>>> {
     Router::new()
         .route("/navigation/", get(handlers::serve_navigation))
         .route("/blog/archive/", get(handlers::blog::serve_archive_api))
-        .route("/blog/posts/", get(handlers::blog::serve_posts_api))
         .route("/search/", get(handlers::search::serve_search_api))
         .route(
             "/portfolio/files/",

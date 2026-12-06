@@ -28,21 +28,17 @@ pub struct User {
 }
 
 /// Represents a small post (e.g., for the home page).
-#[derive(Debug, Default, Clone, Deserialize, Serialize, ToSchema)]
+#[derive(Debug, Default, Clone, Deserialize, Serialize)]
 pub struct SmallPost {
     /// The timestamp when the post was created.
     #[serde(rename(serialize = "Created"))]
-    #[schema(rename = "Created")]
     pub created: DateTime<Utc>,
     /// The unique ID of the post.
-    #[schema(example = 66)]
     pub id: i64,
     /// The title of the post.
-    #[schema(example = "Blake3", rename = "Title")]
     #[serde(rename(serialize = "Title"))]
     pub title: String,
     /// A short summary or teaser text for the post.
-    #[schema(example = "# About Blake3", rename = "ShortText")]
     #[serde(rename(serialize = "ShortText"))]
     pub short_text: String,
     /// A boolean indicating whether the post content is in Markdown format (not serialized).
@@ -92,7 +88,7 @@ impl Post {
 ///
 /// This struct holds parameters for filtering posts based on tag, page number,
 /// year, month, and whether to include private posts.
-#[derive(Deserialize, Serialize, Default, Clone, IntoParams)]
+#[derive(Deserialize, Serialize, Default, Clone)]
 pub struct PostsRequest {
     /// The tag to filter posts by (optional).
     pub tag: Option<String>,
@@ -104,7 +100,7 @@ pub struct PostsRequest {
     pub month: Option<i32>,
     /// Whether to include private posts when counting (admin listing only).
     ///
-    /// The public posts API ignores this flag and always counts public posts.
+    /// The public blog listing ignores this flag and always counts public posts.
     pub include_private: Option<bool>,
 }
 

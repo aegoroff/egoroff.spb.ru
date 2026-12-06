@@ -1,6 +1,6 @@
 use kernel::{
     blog::Lookup,
-    domain::{ApiResult, Archive, Post, PostsRequest, SmallPost},
+    domain::{ApiResult, Archive, Post, PostsRequest},
 };
 
 use crate::body::Content;
@@ -184,25 +184,6 @@ pub async fn serve_archive_api(
     State(page_context): State<Arc<PageContext<'_>>>,
 ) -> JsonResult<Archive> {
     Ok(Json(page_context.blog.archive().await?))
-}
-
-/// Gets small blog posts without full test (only short description and metadata) using various queries.
-#[utoipa::path(
-    get,
-    path = "/api/v2/blog/posts/",
-    params(
-        PostsRequest
-    ),
-    tag = "blog",
-    responses(
-        (status = 200, description = "Get posts successfully", body = ApiResult<SmallPost>),
-    ),
-)]
-pub async fn serve_posts_api(
-    State(page_context): State<Arc<PageContext<'_>>>,
-    Query(request): Query<PostsRequest>,
-) -> JsonResult<ApiResult<SmallPost>> {
-    Ok(Json(page_context.blog.page(request).await?))
 }
 
 pub async fn serve_posts_admin_api(
