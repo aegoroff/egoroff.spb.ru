@@ -37,8 +37,8 @@ url = { workspace = true }
 thiserror = "2.0.21"
 utoipa = { workspace = true, features = ["chrono", "time", "axum_extras"] }
 utoipa-swagger-ui = { version = "=10.0.2", features = ["axum"] }
-rand = { version = "0.10.3" }
-uuid = { version = "1.29.2", features = [
+rand = { version = "0.10.4" }
+uuid = { version = "1.29.3", features = [
     "v4",                # Lets you generate random UUIDs
     "fast-rng",          # Use a faster (but still sufficiently random) RNG
     "macro-diagnostics", # Enable better diagnostics for compile-time UUIDs
@@ -46,7 +46,7 @@ uuid = { version = "1.29.2", features = [
 percent-encoding = "2.3.2"
 
 [dev-dependencies]
-rstest = "0.29.0"
+rstest = "0.29.1"
 
 [lints]
 workspace = true

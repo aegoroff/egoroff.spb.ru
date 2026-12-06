@@ -23,7 +23,7 @@ tower-sessions = { version = "0.15.0", default-features = false, features = ["ax
 async-trait = "0.1"
 anyhow = "1.0"
 futures = "0.3"
-url = "2.5.8"
+url = "2.5.9"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
