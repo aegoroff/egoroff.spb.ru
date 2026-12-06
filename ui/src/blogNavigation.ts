@@ -3,10 +3,10 @@ export function enableBlogNavigation(
   decorate: (root: ParentNode) => () => void,
   onNavigate: (url: URL, page: Document) => void,
 ): void {
+  let disposeResults = decorate(results)
   const blog = results.closest('[data-blog-list]')
   if (!blog) return
 
-  let disposeResults = decorate(results)
   let displayedUrl = window.location.href
   let pending: AbortController | undefined
 
@@ -41,6 +41,9 @@ export function enableBlogNavigation(
       displayedUrl = url.href
       document.title = page.title
       onNavigate(url, page)
+      if (!fromHistory && results.getBoundingClientRect().top < 0) {
+        results.scrollIntoView({ block: 'start' })
+      }
       if (focusWasInResults) results.querySelector('h1')?.focus({ preventScroll: true })
     } catch {
       if (request.signal.aborted) return
