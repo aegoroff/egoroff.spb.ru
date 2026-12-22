@@ -11,6 +11,7 @@ use kernel::{
 use oauth2::CsrfToken;
 
 use crate::file_store::FileStore;
+use crate::handlers::search::SearchService;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -114,17 +115,6 @@ pub struct NavigationSection<'a> {
     pub active: Option<bool>,
 }
 
-/// Represents the application's configuration data.
-#[derive(Serialize, Deserialize, Default)]
-pub struct Config {
-    /// Google Custom Search API key (server-only; never expose to HTML/JS).
-    pub search_api_key: String,
-    /// Google Custom Search Engine ID (`cx`, server-only).
-    pub google_site_id: String,
-    /// The analytics ID.
-    pub analytics_id: String,
-}
-
 /// Represents the context of a page in the application.
 pub struct PageContext<'a> {
     /// Apache documents from `apache/config.json`, read once at startup.
@@ -137,8 +127,8 @@ pub struct PageContext<'a> {
     pub users: Users,
     /// The site graph instance.
     pub site_graph: Arc<SiteGraph<'a>>,
-    /// The site configuration data.
-    pub site_config: Config,
+    /// Dedicated read-only search connection.
+    pub search: SearchService,
     /// The external file store.
     pub file_store: FileStore,
     /// Shared HTTP client for outgoing requests; it pools connections.

@@ -15,8 +15,6 @@ use tokio::signal;
 use tracing_subscriber::prelude::__tracing_subscriber_SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
 
-use crate::domain::Config;
-
 mod atom;
 mod auth;
 mod body;
@@ -26,7 +24,10 @@ mod handlers;
 mod indie;
 mod micropub;
 mod rest;
+mod search_index;
 mod sitemap;
+
+pub use search_index::{ReindexOutcome, reindex};
 
 pub const SESSIONS_DATABASE: &str = "egoroff_sessions.db";
 
@@ -38,9 +39,6 @@ pub struct ServerConfig {
     pub store_uri: String,
     pub certs_path: String,
     pub data_path: PathBuf,
-    pub search_api_key: String,
-    pub google_site_id: String,
-    pub analytics_id: String,
 }
 
 impl ServerConfig {
@@ -50,21 +48,20 @@ impl ServerConfig {
             .parse::<u16>()
             .context("EGOROFF_HTTP_PORT must be a valid port number (0–65535)")?;
 
-        let data_path = if let Ok(d) = env::var("EGOROFF_DATA_DIR") {
-            PathBuf::from(d)
-        } else {
-            env::current_dir().context("Cannot determine current directory for data path")?
-        };
-
         Ok(Self {
             http_port,
             store_uri: env::var("EGOROFF_STORE_URI").unwrap_or_default(),
             certs_path: env::var("EGOROFF_CERT_DIR").unwrap_or_default(),
-            data_path,
-            search_api_key: env::var("EGOROFF_SEARCH_API_KEY").unwrap_or_default(),
-            google_site_id: env::var("EGOROFF_SITE_ID").unwrap_or_default(),
-            analytics_id: env::var("EGOROFF_ANALYTYCS_ID").unwrap_or_default(),
+            data_path: data_path()?,
         })
+    }
+}
+
+fn data_path() -> Result<PathBuf> {
+    if let Some(path) = env::var_os("EGOROFF_DATA_DIR") {
+        Ok(PathBuf::from(path))
+    } else {
+        env::current_dir().context("Cannot determine current directory for data path")
     }
 }
 
@@ -80,23 +77,20 @@ fn base_path() -> PathBuf {
 }
 
 fn make_site_map() -> Option<SiteSection> {
-    let site_map_path = BASE_PATH.join("static/map.json");
-    let file = match File::open(site_map_path) {
-        Ok(f) => f,
+    match read_site_map(&BASE_PATH) {
+        Ok(root) => Some(root),
         Err(e) => {
-            tracing::error!("map.json open error: {e}");
-            return None;
-        }
-    };
-    let reader = BufReader::new(file);
-
-    match serde_json::from_reader(reader) {
-        Ok(c) => c,
-        Err(e) => {
-            tracing::error!("map.json cannot be converted into object: {e}");
+            tracing::error!("{e:#}");
             None
         }
     }
+}
+
+fn read_site_map(base_path: &std::path::Path) -> Result<SiteSection> {
+    let path = base_path.join("static/map.json");
+    let file = File::open(&path).with_context(|| format!("Cannot open {}", path.display()))?;
+    serde_json::from_reader(BufReader::new(file))
+        .with_context(|| format!("Cannot read site sections from {}", path.display()))
 }
 
 pub async fn run() -> Result<()> {
@@ -113,12 +107,6 @@ pub async fn run() -> Result<()> {
     tracing::debug!("Base path {}", BASE_PATH.display());
     tracing::debug!("Data path {}", cfg.data_path.display());
 
-    let site_config = Config {
-        search_api_key: cfg.search_api_key,
-        google_site_id: cfg.google_site_id,
-        analytics_id: cfg.analytics_id,
-    };
-
     let root = SITE_MAP
         .as_ref()
         .ok_or(anyhow!("Site root cannot be created"))?;
@@ -127,7 +115,6 @@ pub async fn run() -> Result<()> {
     let app = rest::create_routes(
         &BASE_PATH,
         site_graph,
-        site_config,
         &cfg.data_path,
         file_store::FileStore::new(&cfg.store_uri),
         cfg.certs_path,

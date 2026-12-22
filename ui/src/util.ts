@@ -3,10 +3,6 @@ import type { Query } from './models/blog'
 
 const RU = 'ru-RU'
 
-export function removeHash (): void {
-  history.pushState('', document.title, window.location.pathname + window.location.search)
-}
-
 export function toQuery (q?: Query | SearchQuery): string {
   if (q === undefined) {
     return ''

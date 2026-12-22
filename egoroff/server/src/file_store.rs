@@ -47,7 +47,7 @@ impl FileStore {
     pub fn new(uri: &str) -> Self {
         let base = Resource::new(uri);
         if base.is_none() {
-            tracing::warn!("Invalid file store uri '{uri}': file operations are disabled");
+            tracing::warn!("Invalid file store URI: file operations are disabled");
         }
         let client = Client::builder()
             .connect_timeout(CONNECT_TIMEOUT)
@@ -118,14 +118,20 @@ impl FileStore {
 }
 
 async fn read_json<T: DeserializeOwned>(request: RequestBuilder) -> Result<T> {
-    Ok(request.send().await?.error_for_status()?.json().await?)
+    let response = request
+        .send()
+        .await
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(reqwest::Error::without_url)?;
+    Ok(response.json().await.map_err(reqwest::Error::without_url)?)
 }
 
 /// Guards against path traversal through the store proxy.
-fn is_safe_path_segment(segment: &str) -> bool {
+pub(crate) fn is_safe_path_segment(segment: &str) -> bool {
     let decoded = percent_decode_str(segment);
     let decoded = decoded.decode_utf8_lossy();
     if decoded.is_empty()
+        || decoded == "."
         || decoded.contains("..")
         || decoded.contains('/')
         || decoded.contains(':')
@@ -349,6 +355,8 @@ mod tests {
     #[case("ab_12.exe", true)]
     #[case("ab_1-2.exe", true)]
     #[case("ab12.", true)]
+    #[case(".", false)]
+    #[case("%2e", false)]
     #[case("ab12..", false)]
     #[case("ab..12", false)]
     #[case("ab/12", false)]

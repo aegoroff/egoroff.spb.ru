@@ -21,6 +21,7 @@ use kernel::blog::Blog;
 use kernel::database::Database;
 use kernel::downloads::Downloads;
 use kernel::graph::SiteGraph;
+use kernel::search::{SearchItem, SearchResponse, SnippetSegment, SourceKind};
 use kernel::session::SqliteSessionStore;
 use kernel::sqlite::{Mode, Sqlite};
 use kernel::users::Users;
@@ -43,7 +44,6 @@ use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 use utoipa_swagger_ui::SwaggerUi;
 
-use crate::domain::Config;
 use crate::{handlers, indie, micropub};
 
 struct SecurityAddon;
@@ -72,7 +72,7 @@ impl Modify for SecurityAddon {
             handlers::indie::serve_token_validate,
         ),
         components(
-            schemas(micropub::MicropubConfig, micropub::SyndicateTo, micropub::MicropubFormError, indie::TokenValidationResult, indie::IndieToken, indie::TokenRequest, handlers::micropub::MediaResponse),
+            schemas(micropub::MicropubConfig, micropub::SyndicateTo, micropub::MicropubFormError, indie::TokenValidationResult, indie::IndieToken, indie::TokenRequest, handlers::micropub::MediaResponse, SearchResponse, SearchItem, SnippetSegment, SourceKind),
         ),
         modifiers(&SecurityAddon),
         tags(
@@ -84,7 +84,6 @@ struct ApiDoc;
 pub fn create_routes(
     base_path: &Path,
     site_graph: Arc<SiteGraph<'static>>,
-    site_config: Config,
     data_path: &Path,
     file_store: FileStore,
     certs_path: String,
@@ -92,29 +91,33 @@ pub fn create_routes(
     let storage_path = data_path.join(kernel::sqlite::DATABASE);
     let sessions_path = data_path.join(crate::SESSIONS_DATABASE);
 
-    let storage = Database::new(Sqlite::open(&storage_path, Mode::ReadWrite)?);
-    let users = Users::new(storage.clone());
-    let auth_backend = AuthBackend::new(users.clone());
+    let sqlite = Sqlite::open(&storage_path, Mode::ReadWrite)?;
     let cache = Arc::new(Mutex::new(HashSet::new()));
     let micropub_api = micropub_api(&certs_path);
     let http_client = reqwest::Client::builder().build()?;
+    let apache_docs = handlers::portfolio::read_apache_documents(base_path)?;
 
+    let secret = rand::rng().random::<[u8; 64]>();
+    let session_store = SqliteSessionStore::open(&sessions_path, &secret)?;
+    session_store.cleanup()?;
+
+    let oauth_routes = oauth2_routes(&sqlite, &http_client)?;
+    let storage = Database::new(sqlite);
+    let users = Users::new(storage.clone());
+    let auth_backend = AuthBackend::new(users.clone());
     let page_context = Arc::new(PageContext {
-        apache_docs: handlers::portfolio::read_apache_documents(base_path)?,
+        apache_docs,
         blog: Blog::new(storage.clone()),
         downloads: Downloads::new(storage),
         users,
         site_graph,
-        site_config,
+        search: handlers::search::SearchService::new(storage_path.clone()),
         file_store,
         http_client: http_client.clone(),
         certs_path,
         cache,
     });
 
-    let secret = rand::rng().random::<[u8; 64]>();
-    let session_store = SqliteSessionStore::open(&sessions_path, &secret)?;
-    session_store.cleanup()?;
     let session_expiry = Expiry::OnInactivity(Duration::seconds(86400 * 14));
 
     let is_production = env::var("EGOROFF_ENV").is_ok_and(|v| v == "production");
@@ -184,7 +187,7 @@ pub fn create_routes(
         .nest("/portfolio/", portfolio_routes())
         .merge(static_resources_routes())
         .nest("/api/v2", public_api())
-        .merge(oauth2_routes(&storage_path, &http_client)?)
+        .merge(oauth_routes)
         .layer(session_service)
         .layer(CompressionLayer::new().compress_when(compress_predicate))
         .layer(RequestBodyLimitLayer::new(20 * 1024 * 1024))
@@ -245,12 +248,17 @@ fn public_api() -> Router<Arc<PageContext<'static>>> {
 }
 
 fn oauth2_routes(
-    storage_path: &Path,
+    sqlite: &Sqlite,
     http_client: &reqwest::Client,
 ) -> Result<Router<Arc<PageContext<'static>>>> {
-    let google_authorizer = GoogleAuthorizer::new(storage_path, http_client.clone())?;
-    let github_authorizer = GithubAuthorizer::new(storage_path, http_client.clone())?;
-    let yandex_authorizer = YandexAuthorizer::new(storage_path, http_client.clone())?;
+    let [google, github, yandex] = sqlite.oauth_providers([
+        GoogleAuthorizer::NAME,
+        GithubAuthorizer::NAME,
+        YandexAuthorizer::NAME,
+    ])?;
+    let google_authorizer = GoogleAuthorizer::new(google, http_client.clone())?;
+    let github_authorizer = GithubAuthorizer::new(github, http_client.clone())?;
+    let yandex_authorizer = YandexAuthorizer::new(yandex, http_client.clone())?;
 
     let google_authorizer = Arc::new(google_authorizer);
     let github_authorizer = Arc::new(github_authorizer);
@@ -384,9 +392,116 @@ fn static_resources_routes() -> Router<Arc<PageContext<'static>>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::body::Body;
+    use anyhow::Context;
+    use axum::body::{Body, to_bytes};
     use axum::http::Request;
+    use kernel::graph::SiteSection;
+    use scraper::{Html, Selector};
+    use std::sync::LazyLock;
     use tower::ServiceExt;
+    use url::Url;
+
+    #[tokio::test]
+    async fn login_uses_all_oauth_providers_from_the_application_database() -> Result<()> {
+        // Arrange
+        static ROOT: LazyLock<SiteSection> = LazyLock::new(SiteSection::default);
+        let data = tempfile::tempdir()?;
+        let database_path = data.path().join(kernel::sqlite::DATABASE);
+        let sqlite = Sqlite::open(&database_path, Mode::ReadWrite)?;
+        let database = rusqlite::Connection::open(&database_path)?;
+        let providers = [
+            ("google", "accounts.google.com"),
+            ("github", "github.com"),
+            ("yandex", "oauth.yandex.ru"),
+        ];
+        for (name, _) in providers {
+            database.execute(
+                "INSERT INTO oauth_provider VALUES (?1, ?2, 'test', ?3)",
+                rusqlite::params![
+                    name,
+                    format!("{name}-test"),
+                    format!("https://example.test/{name}/callback")
+                ],
+            )?;
+            database.execute(
+                "INSERT INTO oauth_provider_scopes VALUES (?1, ?2)",
+                rusqlite::params![name, format!("{name}-scope")],
+            )?;
+        }
+        drop(database);
+
+        // Act
+        let http_client = reqwest::Client::new();
+        let routes = oauth2_routes(&sqlite, &http_client)?;
+        let storage = Database::new(sqlite);
+        let sessions_path = data.path().join(crate::SESSIONS_DATABASE);
+        let sessions = SqliteSessionStore::open(&sessions_path, &[0; 64])?;
+        let app: Router = routes
+            .layer(SessionManagerLayer::new(sessions))
+            .with_state(Arc::new(PageContext {
+                apache_docs: Vec::new(),
+                blog: Blog::new(storage.clone()),
+                downloads: Downloads::new(storage.clone()),
+                users: Users::new(storage),
+                site_graph: Arc::new(SiteGraph::new(&ROOT)),
+                search: handlers::search::SearchService::new(database_path),
+                file_store: FileStore::new("http://127.0.0.1/"),
+                http_client,
+                certs_path: String::new(),
+                cache: Arc::new(Mutex::new(HashSet::new())),
+            }));
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .uri(handlers::auth::LOGIN_URI)
+                    .body(Body::empty())?,
+            )
+            .await?;
+
+        // Assert
+        assert_eq!(response.status(), axum::http::StatusCode::OK);
+        let body = to_bytes(response.into_body(), 64 * 1024).await?;
+        let html = Html::parse_document(std::str::from_utf8(&body)?);
+        let links = Selector::parse("a[href]").map_err(|error| anyhow::anyhow!("{error}"))?;
+        for (name, host) in providers {
+            let link = html
+                .select(&links)
+                .filter_map(|element| Url::parse(element.attr("href")?).ok())
+                .find(|url| url.host_str() == Some(host))
+                .with_context(|| format!("no authorization link for {name}"))?;
+            let params: std::collections::HashMap<_, _> = link.query_pairs().collect();
+            assert_eq!(params["client_id"], format!("{name}-test"));
+            assert_eq!(params["scope"], format!("{name}-scope"));
+            assert_eq!(
+                params["redirect_uri"],
+                format!("https://example.test/{name}/callback")
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn search_openapi_references_registered_response_schemas() -> Result<()> {
+        // Arrange and act
+        let document = serde_json::to_value(ApiDoc::openapi())?;
+        let success = &document["paths"]["/api/v2/search/"]["get"]["responses"]["200"]["content"];
+        let schemas = &document["components"]["schemas"];
+
+        // Assert
+        assert_eq!(
+            success["application/json"]["schema"]["$ref"],
+            "#/components/schemas/SearchResponse"
+        );
+        for name in [
+            "SearchResponse",
+            "SearchItem",
+            "SnippetSegment",
+            "SourceKind",
+        ] {
+            assert!(schemas[name].is_object(), "missing schema {name}");
+        }
+        Ok(())
+    }
 
     #[tokio::test]
     async fn metric_layer_collapses_unmatched_paths_and_skips_metrics() -> Result<()> {

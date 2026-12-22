@@ -19,13 +19,24 @@ COPY ui/tsconfig.json ./
 COPY ui/bun.lock ./
 RUN bun run build
 
+# Generate the documentation from the checked-in XML and XSL.
+FROM --platform=$BUILDPLATFORM debian:bookworm-slim AS apache-build
+RUN apt-get update && apt-get install -y --no-install-recommends jq xsltproc && \
+    rm -rf /var/lib/apt/lists/*
+COPY apache/ /apache/
+RUN jq -er '.[] | "\(.id) \(.stylesheet)"' /apache/config.json > /tmp/apache-documents && \
+    mkdir -p /templates/apache && \
+    while read -r id xsl; do \
+      xsltproc --nonet --novalid -o "/templates/apache/$id.html" "/apache/$xsl.xsl" "/apache/$id.xml" || exit 1; \
+    done < /tmp/apache-documents
+
 # --- amd64: native musl build on Alpine ---
 FROM --platform=$BUILDPLATFORM rust:alpine AS rust-build-amd64
 WORKDIR /egoroff
 RUN apk add musl-dev lld openssl-dev ca-certificates curl && update-ca-certificates
 COPY --from=node-build /static /static
 COPY apache/ /apache/
-COPY templates/apache/ /templates/apache/
+COPY --from=apache-build /templates/apache/ /templates/apache/
 COPY egoroff/.cargo/ ./.cargo/
 COPY egoroff/kernel/ ./kernel/
 COPY egoroff/server/ ./server/
@@ -55,7 +66,7 @@ RUN rustup toolchain uninstall stable-x86_64-unknown-linux-gnu && \
 WORKDIR /egoroff
 COPY --from=node-build /static /static
 COPY apache/ /apache/
-COPY templates/apache/ /templates/apache/
+COPY --from=apache-build /templates/apache/ /templates/apache/
 COPY egoroff/.cargo/ ./.cargo/
 COPY egoroff/kernel/ ./kernel/
 COPY egoroff/server/ ./server/

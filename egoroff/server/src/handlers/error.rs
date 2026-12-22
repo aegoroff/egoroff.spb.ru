@@ -86,8 +86,8 @@ impl ApiError {
         Self::new(StatusCode::NOT_FOUND, text)
     }
 
-    pub fn bad_gateway(text: impl Into<String>) -> Self {
-        Self::new(StatusCode::BAD_GATEWAY, text)
+    pub fn unavailable(text: impl Into<String>) -> Self {
+        Self::new(StatusCode::SERVICE_UNAVAILABLE, text)
     }
 
     pub fn internal(message: impl Into<String>) -> Self {
@@ -232,7 +232,11 @@ mod tests {
         StatusCode::NOT_FOUND,
         "a/b not found"
     )]
-    #[case(ApiError::bad_gateway("upstream"), StatusCode::BAD_GATEWAY, "upstream")]
+    #[case(
+        ApiError::unavailable("unavailable"),
+        StatusCode::SERVICE_UNAVAILABLE,
+        "unavailable"
+    )]
     #[case(
         ApiError::bad_request("bad input").caused_by(anyhow::anyhow!("parser detail")),
         StatusCode::BAD_REQUEST,
@@ -340,6 +344,6 @@ mod tests {
 
         // assert
         assert_eq!(StatusCode::UNAUTHORIZED, response.status());
-        assert!(body_text(response).await.is_empty());
+        assert_eq!(body_text(response).await, "");
     }
 }

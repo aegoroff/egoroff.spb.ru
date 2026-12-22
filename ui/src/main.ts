@@ -95,11 +95,7 @@ if (social) {
 
 const search = document.getElementById("siteSearch");
 if (search) {
-  const urlParams = new URLSearchParams(window.location.search);
-  const q = urlParams.get("q");
-  const vueApp = createApp(SearchView, {
-    query: q || "",
-  });
+  const vueApp = createApp(SearchView);
   vueApp.mount(search);
 }
 

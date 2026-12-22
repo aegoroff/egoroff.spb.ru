@@ -461,7 +461,7 @@ mod tests {
         let actual = post.keywords();
 
         // assert
-        assert!(actual.is_empty());
+        assert_eq!(actual, "");
     }
 
     #[fixture]

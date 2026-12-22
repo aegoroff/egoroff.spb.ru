@@ -5,7 +5,7 @@ use kernel::{
 };
 
 use crate::domain::{Apache, Downloadable, FilesContainer};
-use crate::file_store::StoredFile;
+use crate::file_store::{StoredFile, is_safe_path_segment};
 use axum::response::Redirect;
 
 use super::{
@@ -20,7 +20,7 @@ use super::{
 #[folder = "../../templates/apache"]
 struct ApacheTemplates;
 
-const PORTFOLIO_PATH: &str = "/portfolio/";
+pub(crate) const PORTFOLIO_PATH: &str = "/portfolio/";
 
 pub async fn serve_index(
     State(page_context): State<Arc<PageContext<'_>>>,
@@ -156,9 +156,10 @@ fn make_files_containers(
                 .into_iter()
                 .filter_map(|file| {
                     let title = titles.get(&file.id)?.clone();
+                    let path = storage_path(&folder.bucket, &file.path)?;
                     Some(Downloadable {
                         title,
-                        path: format!("/storage/{}/{}", folder.bucket, file.path),
+                        path,
                         filename: file.path,
                         size: file.size,
                         blake3_hash: file.blake3_hash,
@@ -171,6 +172,13 @@ fn make_files_containers(
             }
         })
         .collect()
+}
+
+pub(crate) fn storage_path(bucket: &str, filename: &str) -> Option<String> {
+    if !is_safe_path_segment(bucket) || !is_safe_path_segment(filename) {
+        return None;
+    }
+    Some(format!("/storage/{bucket}/{filename}"))
 }
 
 pub async fn serve_download_update(

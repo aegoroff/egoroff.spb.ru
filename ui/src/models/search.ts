@@ -4,17 +4,16 @@ export interface SearchQuery {
 }
 
 export interface SearchResult {
-  link: string
-  htmlTitle: string
-  htmlFormattedUrl: string
-  htmlSnippet: string
+  kind: 'post' | 'apache' | 'download' | 'page'
+  url: string
+  title: string
+  snippet: Array<{ text: string; matched: boolean }>
 }
 
-export interface GoogleSearch {
-  searchInformation: {
-    totalResults: string
-    formattedTotalResults: string
-    formattedSearchTime: string
-  }
-  items?: SearchResult[]
+export interface SearchResponse {
+  total: number
+  page: number
+  pages: number
+  elapsed_ms: number
+  items: SearchResult[]
 }

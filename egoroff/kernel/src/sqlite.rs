@@ -1,13 +1,17 @@
 use std::{collections::HashMap, path::Path, time::Duration};
 
+use anyhow::Context;
 use chrono::{DateTime, Utc};
 use itertools::Itertools;
 use rusqlite::{
     Connection, Error, ErrorCode, OpenFlags, Row, Transaction, TransactionBehavior, params,
 };
 
-use crate::domain::{
-    Download, Folder, OAuthProvider, Post, PostsRequest, SmallPost, Storage, TagAggregate, User,
+use crate::{
+    domain::{
+        Download, Folder, OAuthProvider, Post, PostsRequest, SmallPost, Storage, TagAggregate, User,
+    },
+    search::{self, IndexedDocument},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,6 +24,7 @@ pub const DATABASE: &str = "egoroff.db";
 
 /// Fits every distinct statement below, so none is evicted and re-parsed.
 const STATEMENT_CACHE_CAPACITY: usize = 64;
+const NEXT_POST_ID: &str = "SELECT COALESCE(MAX(id), 0) + 1 FROM post";
 
 pub struct Sqlite {
     conn: Connection,
@@ -99,7 +104,7 @@ const BASELINE: &str = "
 /// Schema changes in the order they are applied; `PRAGMA user_version` holds
 /// how many of them a database has. Append only: an applied migration must
 /// never change.
-const MIGRATIONS: &[&str] = &[BASELINE];
+const MIGRATIONS: &[&str] = &[BASELINE, search::MIGRATION];
 
 impl Storage for Sqlite {
     fn get_small_posts(
@@ -178,7 +183,8 @@ impl Storage for Sqlite {
     }
 
     fn upsert_post(&mut self, post: crate::domain::Post) -> anyhow::Result<()> {
-        let items = vec![post];
+        let document = search::prepare_post(&post);
+        let items = [(post, document)];
         self.upsert(&items, Sqlite::upsert_post)?;
         Ok(())
     }
@@ -278,30 +284,7 @@ impl Storage for Sqlite {
     }
 
     fn get_oauth_provider(&self, name: &str) -> anyhow::Result<crate::domain::OAuthProvider> {
-        let mut stmt = self
-            .conn
-            .prepare_cached("SELECT scope FROM oauth_provider_scopes WHERE provider = ?1")?;
-        let scopes = stmt.query_map([name], |row| {
-            let tag = row.get(0)?;
-            Ok(tag)
-        })?;
-
-        let mut stmt = self.conn.prepare_cached(
-            "SELECT name, clientid, secret, redirect_url FROM oauth_provider WHERE name=?1",
-        )?;
-        let provider: OAuthProvider = stmt.query_row([name], |row| {
-            let provider = OAuthProvider {
-                name: row.get(0)?,
-                client_id: row.get(1)?,
-                secret: row.get(2)?,
-                redirect_url: row.get(3)?,
-                scopes: scopes.filter_map(std::result::Result::ok).collect(),
-            };
-
-            Ok(provider)
-        })?;
-
-        Ok(provider)
+        Ok(Self::read_oauth_provider(&self.conn, name)?)
     }
 
     fn get_user(&self, federated_id: &str, provider: &str) -> anyhow::Result<User> {
@@ -381,9 +364,7 @@ impl Storage for Sqlite {
     }
 
     fn next_post_id(&mut self) -> anyhow::Result<i64> {
-        let mut stmt = self
-            .conn
-            .prepare_cached("SELECT COALESCE(MAX(id), 0) + 1 FROM post")?;
+        let mut stmt = self.conn.prepare_cached(NEXT_POST_ID)?;
         let post_id = stmt.query_row([], |row| row.get(0))?;
         Ok(post_id)
     }
@@ -400,7 +381,7 @@ impl Storage for Sqlite {
 
             Ok(post)
         })?;
-        Ok(folders_query.filter_map(std::result::Result::ok).collect())
+        Ok(folders_query.collect::<rusqlite::Result<_>>()?)
     }
 
     fn get_download(&self, id: i64) -> anyhow::Result<Download> {
@@ -475,6 +456,59 @@ impl Sqlite {
         Ok(Self { conn })
     }
 
+    /// Reads the named providers and their scopes in one SQLite snapshot.
+    pub fn oauth_providers(
+        &self,
+        [first, second, third]: [&str; 3],
+    ) -> anyhow::Result<[OAuthProvider; 3]> {
+        let tx = self.conn.unchecked_transaction()?;
+        let read = |name| {
+            Self::read_oauth_provider(&tx, name)
+                .with_context(|| format!("Failed to create {name} authorizer"))
+        };
+        let providers = [read(first)?, read(second)?, read(third)?];
+        tx.commit()?;
+        Ok(providers)
+    }
+
+    fn read_oauth_provider(conn: &Connection, name: &str) -> rusqlite::Result<OAuthProvider> {
+        let mut scope_statement =
+            conn.prepare_cached("SELECT scope FROM oauth_provider_scopes WHERE provider = ?1")?;
+        let scopes = scope_statement.query_map([name], |row| row.get(0))?;
+        let mut provider_statement = conn.prepare_cached(
+            "SELECT name, clientid, secret, redirect_url FROM oauth_provider WHERE name=?1",
+        )?;
+        provider_statement.query_row([name], |row| {
+            Ok(OAuthProvider {
+                name: row.get(0)?,
+                client_id: row.get(1)?,
+                secret: row.get(2)?,
+                redirect_url: row.get(3)?,
+                scopes: scopes.filter_map(std::result::Result::ok).collect(),
+            })
+        })
+    }
+
+    pub(crate) fn into_connection(self) -> Connection {
+        self.conn
+    }
+
+    pub(crate) fn create_post(&mut self, make: impl FnOnce(i64) -> Post) -> Result<i64, Error> {
+        // SQLite's write reservation makes allocation and insertion atomic
+        // across application instances using different connections.
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let id = tx
+            .prepare_cached(NEXT_POST_ID)?
+            .query_row([], |row| row.get(0))?;
+        let post = Post { id, ..make(id) };
+        let document = search::prepare_post(&post);
+        Self::upsert_post(&tx, &(post, document))?;
+        tx.commit()?;
+        Ok(id)
+    }
+
     #[cfg(test)]
     pub(crate) fn execute(&self, sql: &str) -> Result<usize, Error> {
         self.conn.execute(sql, [])
@@ -523,7 +557,11 @@ impl Sqlite {
         }
     }
 
-    fn upsert_post(tx: &Transaction, p: &Post) -> Result<usize, Error> {
+    fn upsert_post(
+        tx: &Transaction,
+        item: &(Post, Option<IndexedDocument>),
+    ) -> Result<usize, Error> {
+        let (p, document) = item;
         let now = Utc::now();
         let result = tx.prepare_cached(
             "INSERT INTO post (id, title, short_text, text, created, modified, is_public, markdown) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
@@ -555,6 +593,10 @@ impl Sqlite {
         )?;
         cleanup_tags_statement.execute([])?;
 
+        if let Some(document) = document {
+            document.store_post(tx)?;
+        }
+
         Ok(result)
     }
 
@@ -574,6 +616,8 @@ impl Sqlite {
                 "INSERT INTO file (id, title) VALUES (?1, ?2) ON CONFLICT(id) DO UPDATE SET title=?2",
             )?
             .execute(params![d.id, d.title,])?;
+
+        search::refresh_download(tx, d.id)?;
 
         Ok(result)
     }
@@ -601,7 +645,11 @@ impl Sqlite {
 /// transaction together with the version bump. The write lock is taken before
 /// the version is read, so replicas starting at once apply each migration once.
 fn apply_migrations(conn: &mut Connection, migrations: &[&str]) -> Result<(), Error> {
+    let version_at_open: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
     for (version, sql) in (1_i64..).zip(migrations) {
+        if version <= version_at_open {
+            continue;
+        }
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let applied: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
         if applied < version {
@@ -645,6 +693,60 @@ mod tests {
         assert_eq!(expected, user_version(&storage.conn));
         assert!(table_exists(&storage.conn, "user"));
         assert!(table_exists(&storage.conn, "oauth_provider_scopes"));
+    }
+
+    #[test]
+    fn oauth_providers_return_configuration_and_scopes_in_requested_order() -> anyhow::Result<()> {
+        // Arrange
+        let store = Sqlite::open(":memory:", Mode::ReadWrite)?;
+        store.conn.execute_batch(
+            "INSERT INTO oauth_provider VALUES
+                 ('first', 'id-1', 'secret-1', 'https://example.test/first'),
+                 ('second', 'id-2', 'secret-2', 'https://example.test/second'),
+                 ('third', 'id-3', 'secret-3', 'https://example.test/third');
+             INSERT INTO oauth_provider_scopes VALUES
+                 ('first', 'read'), ('third', 'email'), ('third', 'profile');",
+        )?;
+
+        // Act
+        let providers = store.oauth_providers(["third", "first", "second"])?;
+        let missing = store.oauth_providers(["first", "absent", "third"]);
+
+        // Assert
+        assert_eq!(
+            providers.each_ref().map(|provider| provider.name.as_str()),
+            ["third", "first", "second"]
+        );
+        assert_eq!(providers[0].client_id, "id-3");
+        assert_eq!(providers[0].secret, "secret-3");
+        assert_eq!(providers[0].redirect_url, "https://example.test/third");
+        assert_eq!(providers[0].scopes, ["email", "profile"]);
+        assert_eq!(providers[1].scopes, ["read"]);
+        assert_eq!(providers[2].scopes, Vec::<String>::new());
+        assert!(
+            missing.is_err_and(|error| error.to_string() == "Failed to create absent authorizer")
+        );
+        assert!(store.conn.is_autocommit());
+        Ok(())
+    }
+
+    #[test]
+    fn already_migrated_database_opens_during_another_connection_write() -> anyhow::Result<()> {
+        // Arrange
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("site.db");
+        let mut writer = Sqlite::open(&path, Mode::ReadWrite)?;
+        let transaction = writer
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+
+        // Act
+        let second = Sqlite::open(&path, Mode::ReadWrite)?;
+
+        // Assert
+        assert_eq!(i64::try_from(MIGRATIONS.len())?, user_version(&second.conn));
+        transaction.rollback()?;
+        Ok(())
     }
 
     #[test]

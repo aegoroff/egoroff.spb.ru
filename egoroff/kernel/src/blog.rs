@@ -181,13 +181,7 @@ impl Blog {
     /// Allocates the next free id, stores the post that `make` builds for it
     /// and returns that id.
     pub async fn create(&self, make: impl FnOnce(i64) -> Post + Send + 'static) -> Result<i64> {
-        self.db
-            .call(|storage| {
-                let id = storage.next_post_id()?;
-                storage.upsert_post(make(id))?;
-                Ok(id)
-            })
-            .await
+        self.db.call(|storage| Ok(storage.create_post(make)?)).await
     }
 
     pub async fn update(&self, post: Post) -> Result<()> {
@@ -679,7 +673,7 @@ mod tests {
             panic!("article not found");
         };
         assert_eq!(expected, &*article.html);
-        assert!(article.post.text.is_empty());
+        assert_eq!(article.post.text, "");
     }
 
     #[rstest]

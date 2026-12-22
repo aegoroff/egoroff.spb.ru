@@ -44,9 +44,13 @@ uuid = { version = "1.29.3", features = [
     "macro-diagnostics", # Enable better diagnostics for compile-time UUIDs
 ]}
 percent-encoding = "2.3.2"
+scraper = { version = "0.29", default-features = false }
+ego-tree = "0.11"
 
 [dev-dependencies]
 rstest = "0.29.1"
+rusqlite = "0.44"
+tempfile = "3.27"
 
 [lints]
 workspace = true

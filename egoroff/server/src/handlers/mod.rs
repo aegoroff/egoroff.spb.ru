@@ -50,7 +50,7 @@ pub mod indie;
 pub mod micropub;
 pub mod portfolio;
 pub mod search;
-mod template;
+pub(crate) mod template;
 
 #[derive(RustEmbed)]
 #[folder = "../../static/dist/css"]
@@ -177,7 +177,7 @@ pub fn get_year() -> u32 {
     now.year().cast_unsigned()
 }
 
-fn get_keywords(section: &SiteSection) -> &str {
+pub(crate) fn get_keywords(section: &SiteSection) -> &str {
     section.keywords.as_ref().map_or("", |v| v)
 }
 

@@ -13,6 +13,7 @@ pub mod graph;
 mod lock_test;
 pub mod paging;
 pub mod resource;
+pub mod search;
 pub mod session;
 pub mod sqlite;
 pub mod typograph;

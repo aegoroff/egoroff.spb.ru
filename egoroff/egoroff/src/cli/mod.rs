@@ -1,3 +1,4 @@
+pub mod reindex;
 pub mod server;
 pub mod version;
 

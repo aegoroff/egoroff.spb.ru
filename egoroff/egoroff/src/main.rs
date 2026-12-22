@@ -1,4 +1,5 @@
 use clap::{Command, command, crate_name};
+use std::process::ExitCode;
 
 mod cli;
 
@@ -10,23 +11,23 @@ use mimalloc::MiMalloc;
 static GLOBAL: MiMalloc = MiMalloc;
 
 #[tokio::main]
-async fn main() {
+async fn main() -> ExitCode {
     let cli = command!(crate_name!())
         .version(clap::crate_version!())
         .about(clap::crate_description!())
         .subcommand(Command::new(cli::VERSION_SUBCOMMAND).about(cli::VERSION_DESCRIPTION))
         .subcommand(Command::new(cli::SERVER_SUBCOMMAND).about(cli::SERVER_DESCRIPTION))
+        .subcommand(cli::reindex::command())
         .arg_required_else_help(true)
         .disable_version_flag(true);
 
-    let macthes = cli.get_matches();
+    let matches = cli.get_matches();
 
-    if macthes
-        .subcommand_matches(cli::VERSION_SUBCOMMAND)
-        .is_some()
-    {
-        cli::version::run();
-    } else if let Some(server_matches) = macthes.subcommand_matches(cli::SERVER_SUBCOMMAND) {
-        cli::server::run(server_matches).await;
+    match matches.subcommand() {
+        Some((cli::VERSION_SUBCOMMAND, _)) => cli::version::run(),
+        Some((cli::SERVER_SUBCOMMAND, args)) => cli::server::run(args).await,
+        Some((cli::reindex::SUBCOMMAND, args)) => return cli::reindex::run(args).await,
+        _ => {}
     }
+    ExitCode::SUCCESS
 }

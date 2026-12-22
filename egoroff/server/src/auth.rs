@@ -1,15 +1,14 @@
 #![allow(clippy::module_name_repetitions)]
 
 use std::marker::PhantomData;
-use std::{collections::HashSet, future, path::Path};
+use std::{collections::HashSet, future};
 
 use anyhow::{Context, Result};
 use axum::{Json, response};
 use axum_login::{AuthUser, AuthnBackend, AuthzBackend};
 use chrono::Utc;
 use kernel::{
-    domain::{OAuthProvider, Storage, User},
-    sqlite::{Mode, Sqlite},
+    domain::{OAuthProvider, User},
     users::Users,
 };
 use oauth2::{
@@ -246,10 +245,11 @@ impl OAuthProfile for YandexUser {
 }
 
 impl<T: OAuthProfile> OAuthAuthorizer<T> {
-    pub fn new<P: AsRef<Path>>(db_path: P, http_client: Client) -> Result<Self> {
-        let (client, provider) =
-            create_client_and_provider(db_path, T::NAME, T::AUTH_URL, T::TOKEN_URL)
-                .with_context(|| format!("Failed to create {} authorizer", T::NAME))?;
+    pub const NAME: &'static str = T::NAME;
+
+    pub fn new(provider: OAuthProvider, http_client: Client) -> Result<Self> {
+        let client = create_oauth_client(&provider, T::AUTH_URL, T::TOKEN_URL)
+            .with_context(|| format!("Failed to create {} authorizer", T::NAME))?;
         let exchange_client = oauth2::reqwest::ClientBuilder::new()
             // Following redirects opens the client up to SSRF vulnerabilities.
             .redirect(oauth2::reqwest::redirect::Policy::none())
@@ -399,16 +399,11 @@ impl AuthBackend {
     }
 }
 
-fn create_client_and_provider<P: AsRef<Path>>(
-    db_path: P,
-    provider: &str,
+fn create_oauth_client(
+    provider: &OAuthProvider,
     auth_uri: &str,
     token_uri: &str,
-) -> Result<(SpecialClient, OAuthProvider)> {
-    let storage = Sqlite::open(db_path, Mode::ReadOnly)?;
-
-    let provider = storage.get_oauth_provider(provider)?;
-
+) -> Result<SpecialClient> {
     let auth = AuthUrl::new(auth_uri.to_string())?;
     let token = TokenUrl::new(token_uri.to_string())?;
 
@@ -419,5 +414,5 @@ fn create_client_and_provider<P: AsRef<Path>>(
         .set_token_uri(token)
         .set_auth_uri(auth)
         .set_redirect_uri(RedirectUrl::new(provider.redirect_url.clone())?);
-    Ok((client, provider))
+    Ok(client)
 }

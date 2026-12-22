@@ -132,7 +132,7 @@ mod tests {
         // assert
         assert!(actual.is_ok());
         let result = actual.unwrap();
-        assert!(!result.is_empty());
+        assert_ne!(result, "");
     }
 
     #[test]

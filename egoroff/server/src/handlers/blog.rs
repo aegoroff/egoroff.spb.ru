@@ -117,7 +117,7 @@ async fn serve_index(
     Ok(tpl.into_response())
 }
 
-fn filter_subtitle(request: &BlogRequest) -> String {
+pub(crate) fn filter_subtitle(request: &BlogRequest) -> String {
     if let Some(tag) = &request.tag {
         return format!("все посты по метке: {tag}");
     }
