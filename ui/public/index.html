@@ -17,14 +17,7 @@
     <link href="https://www.egoroff.spb.ru/auth" rel="authorization_endpoint"/>
     <link href="https://www.egoroff.spb.ru/token" rel="token_endpoint"/>
     <link href="https://www.egoroff.spb.ru/micropub/" rel="micropub"/>
-    
-    <!-- Google Fonts optimization (CSP-compatible) -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    
-    <!-- Load fonts -->
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif:ital,wght@0,400;0,700;1,400;1,700&family=Open+Sans:wght@400;700&display=swap">
-    
+
     <title>{{title}}{% if !title_path.is_empty() %}{{" | "}}{{title_path}}{% endif %}</title>
     <link href="/blog/recent.atom"
           rel="alternate"

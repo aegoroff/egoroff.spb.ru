@@ -35,6 +35,13 @@ fn index(
     SearchIndexer::begin(path, scope)?.reconcile(sources)
 }
 
+fn refresh_static(path: &Path, sources: &[SourceDocument]) -> anyhow::Result<Option<IndexReport>> {
+    let result = SearchIndexer::begin_static_if_needed(path, || Ok(sources.to_vec()))?;
+    Ok(result
+        .map(|(indexer, sources)| indexer.reconcile(&sources))
+        .transpose()?)
+}
+
 fn source(kind: SourceKind, key: &str, title: &str, body: &str) -> SourceDocument {
     SourceDocument {
         kind,
@@ -282,6 +289,154 @@ fn source_refresh_skips_unchanged_and_rolls_back_replacements_on_failure(
 }
 
 #[rstest]
+fn unchanged_static_sources_skip_while_another_connection_reserves_writes(
+    database: anyhow::Result<FileDatabase>,
+) -> anyhow::Result<()> {
+    // Arrange
+    let db = database?;
+    let mut apache = source(SourceKind::Apache, "shared-key", "Apache", "Rewrite guide");
+    let page = source(SourceKind::Page, "shared-key", "About", "About this site");
+    index(
+        &db.path,
+        SearchScope::Static,
+        &[apache.clone(), page.clone()],
+    )?;
+    apache.body = " Rewrite\n  guide ".to_owned();
+    let writer = Connection::open(&db.path)?;
+    writer.execute_batch("BEGIN IMMEDIATE")?;
+
+    // Act
+    let current = refresh_static(&db.path, &[page, apache])?;
+
+    // Assert
+    assert!(current.is_none());
+    writer.execute_batch("ROLLBACK")?;
+    Ok(())
+}
+
+#[rstest]
+fn static_preflight_checks_both_source_generations_and_formats(
+    database: anyhow::Result<FileDatabase>,
+) -> anyhow::Result<()> {
+    // Arrange
+    let db = database?;
+    index(&db.path, SearchScope::Apache, &[])?;
+    let initialized = refresh_static(&db.path, &[])?;
+    let current = refresh_static(&db.path, &[])?;
+    let active = SearchIndexer::begin(&db.path, SearchScope::Apache)?;
+
+    // Act
+    let unsettled = refresh_static(&db.path, &[])?;
+    let superseded = active.reconcile(&[]);
+    let writer = Connection::open(&db.path)?;
+    writer.execute(
+        "UPDATE search_state SET format_version = ?1 WHERE kind = 'page'",
+        [FORMAT_VERSION - 1],
+    )?;
+    let outdated = refresh_static(&db.path, &[])?;
+
+    // Assert
+    assert!(initialized.is_some());
+    assert!(current.is_none());
+    assert!(unsettled.is_some());
+    assert!(matches!(superseded, Err(SearchError::Superseded)));
+    assert!(outdated.is_some());
+    Ok(())
+}
+
+#[rstest]
+fn static_preflight_detects_changed_missing_extra_and_stale_documents(
+    database: anyhow::Result<FileDatabase>,
+) -> anyhow::Result<()> {
+    // Arrange
+    let db = database?;
+    let apache = source(SourceKind::Apache, "apache", "Apache", "Rewrite guide");
+    let page = source(SourceKind::Page, "about", "About", "About this site");
+    let indexed = &[apache.clone(), page.clone()];
+    index(&db.path, SearchScope::Static, indexed)?;
+    let mut changed_page = page.clone();
+    changed_page.body.push_str(" in December");
+
+    // Act
+    let changed = refresh_static(&db.path, &[apache.clone(), changed_page])?;
+    let dropped_source = refresh_static(&db.path, std::slice::from_ref(&apache))?;
+    let invalid = refresh_static(&db.path, &[page.clone(), page]);
+    index(&db.path, SearchScope::Static, indexed)?;
+    let writer = Connection::open(&db.path)?;
+    writer.execute("DELETE FROM search_document WHERE source_key = 'about'", [])?;
+    let missing_row = refresh_static(&db.path, indexed)?;
+    writer.execute(
+        "UPDATE search_document SET title_terms = 'legacy' WHERE source_key = 'apache'",
+        [],
+    )?;
+    let repaired = refresh_static(&db.path, indexed)?;
+
+    // Assert
+    assert!(changed.is_some_and(|report| report.changed == 1));
+    assert!(dropped_source.is_some_and(|report| report.removed == 1));
+    assert!(invalid.is_err_and(|error| matches!(
+        error.downcast_ref::<SearchError>(),
+        Some(SearchError::InvalidDocument { .. })
+    )));
+    assert!(missing_row.is_some_and(|report| report.changed == 1));
+    assert!(repaired.is_some_and(|report| report.changed == 1));
+    assert!(refresh_static(&db.path, indexed)?.is_none());
+    check_integrity(&db.path)?;
+    Ok(())
+}
+
+#[rstest]
+#[case::same_content("unchanged", true)]
+#[case::different_content("newer", true)]
+#[case::new_database("newer", false)]
+fn newer_static_refresh_supersedes_one_that_is_still_loading(
+    #[case] newer_body: &str,
+    #[case] existing: bool,
+) -> anyhow::Result<()> {
+    // Arrange
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("search.db");
+    let older = source(SourceKind::Page, "about", "About", "unchanged");
+    let newer = source(SourceKind::Page, "about", "About", newer_body);
+    if existing {
+        index(&path, SearchScope::Static, std::slice::from_ref(&older))?;
+    }
+
+    // Act
+    let overtaken = SearchIndexer::begin_static_if_needed(&path, || {
+        index(&path, SearchScope::Static, std::slice::from_ref(&newer))?;
+        Ok(vec![older])
+    });
+
+    // Assert
+    assert!(overtaken.is_err_and(|error| matches!(
+        error.downcast_ref::<SearchError>(),
+        Some(SearchError::Superseded)
+    )));
+    assert!(refresh_static(&path, &[newer])?.is_none());
+    Ok(())
+}
+
+#[rstest]
+fn current_bootstrap_skips_while_another_connection_reserves_writes(
+    database: anyhow::Result<FileDatabase>,
+) -> anyhow::Result<()> {
+    // Arrange
+    let db = database?;
+    index(&db.path, SearchScope::Bootstrap, &[])?;
+    let writer = Connection::open(&db.path)?;
+    writer.execute_batch("BEGIN IMMEDIATE")?;
+
+    // Act
+    let skipped = SearchIndexer::begin_bootstrap_if_needed(&db.path)?;
+
+    // Assert
+    assert!(skipped.is_none());
+    writer.execute_batch("ROLLBACK")?;
+    Ok(())
+}
+
+#[rstest]
 fn download_visibility_and_title_follow_current_metadata(
     database: anyhow::Result<FileDatabase>,
 ) -> anyhow::Result<()> {
@@ -327,6 +482,215 @@ fn download_visibility_and_title_follow_current_metadata(
         Some("Renamed utility")
     );
     assert_eq!(reader.search(&SearchQuery::new("disk usage", 1)?)?.total, 0);
+    check_integrity(&db.path)?;
+    Ok(())
+}
+
+fn download_source(id: i64, key: &str) -> SourceDocument {
+    SourceDocument {
+        download_id: Some(id),
+        keywords: format!("{key}.zip"),
+        ..source(SourceKind::Download, key, key, "Archive  for Linux")
+    }
+}
+
+#[rstest]
+fn unchanged_download_inventory_is_read_only_and_order_independent(
+    database: anyhow::Result<FileDatabase>,
+) -> anyhow::Result<()> {
+    // Arrange
+    let db = database?;
+    let first = download_source(1, "first");
+    let second = download_source(2, "second");
+    let mut writer = Sqlite::open(&db.path, Mode::ReadWrite)?;
+    writer.upsert_download(Download {
+        id: 1,
+        title: "First archive".to_owned(),
+    })?;
+    index(
+        &db.path,
+        SearchScope::Downloads,
+        &[first.clone(), second.clone()],
+    )?;
+    let reservation = Connection::open(&db.path)?;
+    reservation.execute_batch("BEGIN IMMEDIATE")?;
+
+    // Act
+    let current = SearchIndexer::downloads_current(&db.path, &[second, first])?;
+
+    // Assert
+    assert!(current);
+    reservation.execute_batch("ROLLBACK")?;
+    Ok(())
+}
+
+#[rstest]
+#[case(|doc: &mut SourceDocument| doc.key.push('x'))]
+#[case(|doc: &mut SourceDocument| doc.url.push('x'))]
+#[case(|doc: &mut SourceDocument| doc.title.push('x'))]
+#[case(|doc: &mut SourceDocument| doc.keywords.push('x'))]
+#[case(|doc: &mut SourceDocument| doc.body.push('x'))]
+#[case(|doc: &mut SourceDocument| doc.download_id = Some(2))]
+fn changed_manifest_fields_prevent_download_skip(
+    database: anyhow::Result<FileDatabase>,
+    #[case] change: fn(&mut SourceDocument),
+) -> anyhow::Result<()> {
+    // Arrange
+    let db = database?;
+    let mut document = download_source(1, "file");
+    index(
+        &db.path,
+        SearchScope::Downloads,
+        std::slice::from_ref(&document),
+    )?;
+    change(&mut document);
+
+    // Act
+    let current = SearchIndexer::downloads_current(&db.path, &[document])?;
+
+    // Assert
+    assert!(!current);
+    Ok(())
+}
+
+#[rstest]
+fn download_preflight_detects_missing_extra_and_duplicate_inventory_entries(
+    database: anyhow::Result<FileDatabase>,
+) -> anyhow::Result<()> {
+    // Arrange
+    let db = database?;
+    let document = download_source(1, "file");
+    let extra = download_source(2, "another");
+    index(
+        &db.path,
+        SearchScope::Downloads,
+        std::slice::from_ref(&document),
+    )?;
+
+    // Act and Assert
+    assert!(!SearchIndexer::downloads_current(&db.path, &[])?);
+    assert!(!SearchIndexer::downloads_current(
+        &db.path,
+        &[document.clone(), extra]
+    )?);
+    assert!(matches!(
+        SearchIndexer::downloads_current(&db.path, &[document.clone(), document]),
+        Err(SearchError::InvalidDocument { .. })
+    ));
+    Ok(())
+}
+
+#[rstest]
+fn download_preflight_requires_migrated_initialized_current_format() -> anyhow::Result<()> {
+    // Arrange
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("search.db");
+
+    // Act and Assert
+    assert!(!SearchIndexer::downloads_current(&path, &[])?);
+    assert!(!path.try_exists()?);
+    let writer = Connection::open(&path)?;
+    assert!(!SearchIndexer::downloads_current(&path, &[])?);
+    drop(Sqlite::open(&path, Mode::ReadWrite)?);
+    assert!(!SearchIndexer::downloads_current(&path, &[])?);
+    index(&path, SearchScope::Downloads, &[])?;
+    assert!(SearchIndexer::downloads_current(&path, &[])?);
+    let set_version = |version| {
+        writer.execute(
+            "UPDATE search_state SET format_version = ?1 WHERE kind = 'download'",
+            [version],
+        )
+    };
+    set_version(FORMAT_VERSION - 1)?;
+    assert!(!SearchIndexer::downloads_current(&path, &[])?);
+    set_version(FORMAT_VERSION + 1)?;
+    assert!(!SearchIndexer::downloads_current(&path, &[])?);
+    assert!(matches!(
+        SearchIndexer::begin(&path, SearchScope::Downloads),
+        Err(SearchError::Superseded)
+    ));
+    let (requested, indexed): (i64, i64) = writer.query_row(
+        "SELECT requested_generation, indexed_generation FROM search_state WHERE kind = 'download'",
+        [],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    assert_eq!(requested, indexed);
+    Ok(())
+}
+
+#[rstest]
+fn download_preflight_does_not_skip_an_in_flight_or_abandoned_reservation(
+    database: anyhow::Result<FileDatabase>,
+) -> anyhow::Result<()> {
+    // Arrange
+    let db = database?;
+    let supplied = &[download_source(1, "file")];
+    index(&db.path, SearchScope::Downloads, supplied)?;
+    let older = SearchIndexer::begin(&db.path, SearchScope::Downloads)?;
+
+    // Act
+    let in_flight = SearchIndexer::downloads_current(&db.path, supplied)?;
+    let newer = SearchIndexer::begin(&db.path, SearchScope::Downloads)?;
+    let superseded = older.reconcile(&[]);
+    drop(newer);
+    let abandoned = SearchIndexer::downloads_current(&db.path, supplied)?;
+    index(&db.path, SearchScope::Downloads, supplied)?;
+
+    // Assert
+    assert!(!in_flight);
+    assert!(matches!(superseded, Err(SearchError::Superseded)));
+    assert!(!abandoned);
+    assert!(SearchIndexer::downloads_current(&db.path, supplied)?);
+    Ok(())
+}
+
+#[rstest]
+fn download_preflight_distinguishes_current_metadata_from_legacy_changes_and_missing_index_rows(
+    database: anyhow::Result<FileDatabase>,
+) -> anyhow::Result<()> {
+    // Arrange
+    let db = database?;
+    let supplied = &[download_source(1, "file")];
+    let mut writer = Sqlite::open(&db.path, Mode::ReadWrite)?;
+    index(&db.path, SearchScope::Downloads, supplied)?;
+    let legacy = Connection::open(&db.path)?;
+
+    // Act
+    writer.upsert_download(Download {
+        id: 1,
+        title: "Updated  from admin".to_owned(),
+    })?;
+    let admin_current = SearchIndexer::downloads_current(&db.path, supplied)?;
+    legacy.execute(
+        "UPDATE file SET title = 'Updated by a legacy writer' WHERE id = 1",
+        [],
+    )?;
+    let legacy_current = SearchIndexer::downloads_current(&db.path, supplied)?;
+    index(&db.path, SearchScope::Downloads, supplied)?;
+    legacy.execute(
+        "UPDATE search_document SET title = 'Drifted' WHERE source_key = 'file'",
+        [],
+    )?;
+    let stale = SearchIndexer::downloads_current(&db.path, supplied)?;
+    index(&db.path, SearchScope::Downloads, supplied)?;
+    legacy.execute(
+        "UPDATE search_document SET keyword_terms = 'legacy' WHERE source_key = 'file'",
+        [],
+    )?;
+    let legacy_terms = SearchIndexer::downloads_current(&db.path, supplied)?;
+    let repaired = index(&db.path, SearchScope::Downloads, supplied)?;
+    legacy.execute("DELETE FROM search_document WHERE source_key = 'file'", [])?;
+    let missing = SearchIndexer::downloads_current(&db.path, supplied)?;
+    index(&db.path, SearchScope::Downloads, supplied)?;
+
+    // Assert
+    assert!(admin_current);
+    assert!(!legacy_current);
+    assert!(!stale);
+    assert!(!legacy_terms);
+    assert_eq!(repaired.changed, 1);
+    assert!(!missing);
+    assert!(SearchIndexer::downloads_current(&db.path, supplied)?);
     check_integrity(&db.path)?;
     Ok(())
 }

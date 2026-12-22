@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { Manifest } from 'vite'
 
@@ -35,7 +35,12 @@ if (import.meta.main) {
   const template = readFileSync(resolve(import.meta.dirname, '../public/index.html'), 'utf8')
   const manifest = JSON.parse(readFileSync(resolve(outDir, '.vite/manifest.json'), 'utf8'))
   const html = injectAssets(template, manifest)
-  mkdirSync(resolve(outDir, 'css'), { recursive: true })
+  const cssDir = resolve(outDir, 'css')
+  mkdirSync(cssDir, { recursive: true })
+  for (const font of ['open-sans', 'noto-serif']) {
+    const license = new URL(import.meta.resolve(`@fontsource-variable/${font}/LICENSE`))
+    copyFileSync(license, resolve(cssDir, `${font}-OFL.txt`))
+  }
   writeFileSync(resolve(outDir, 'index.html'), html)
   console.log(`Injected assets into ${outDir}/index.html`)
 }

@@ -47,32 +47,69 @@ pub(crate) fn warn_if_unready(database: &Path) {
 /// Rebuilds the selected search sources from the data and content used by the site.
 pub async fn reindex(scope: SearchScope) -> Result<ReindexOutcome> {
     let path = data_path()?.join(DATABASE);
-    let base = base_path();
+    reindex_at(&path, &base_path(), scope).await
+}
+
+async fn reindex_at(path: &Path, base: &Path, scope: SearchScope) -> Result<ReindexOutcome> {
+    if scope == SearchScope::Downloads {
+        let store = FileStore::new(&env::var("EGOROFF_STORE_URI").unwrap_or_default());
+        return reindex_downloads(path, &store).await;
+    }
+
+    if scope == SearchScope::Static {
+        let Some((indexer, documents)) =
+            SearchIndexer::begin_static_if_needed(path, || static_documents(base, scope))?
+        else {
+            return Ok(ReindexOutcome::Current);
+        };
+        return Ok(ReindexOutcome::Updated(indexer.reconcile(&documents)?));
+    }
 
     // Reserve before collecting external data so a slower job cannot publish an
     // older snapshot over a newer job's completed refresh of the same source.
     let indexer = if scope == SearchScope::Bootstrap {
-        let Some(indexer) = SearchIndexer::begin_bootstrap_if_needed(&path)? else {
+        let Some(indexer) = SearchIndexer::begin_bootstrap_if_needed(path)? else {
             return Ok(ReindexOutcome::Current);
         };
         indexer
     } else {
-        SearchIndexer::begin(&path, scope)?
+        SearchIndexer::begin(path, scope)?
     };
+    let mut documents = static_documents(base, scope)?;
+    if scope.includes(SourceKind::Download) {
+        let store = FileStore::new(&env::var("EGOROFF_STORE_URI").unwrap_or_default());
+        documents.extend(download_documents(path, &store).await?);
+    }
+
+    Ok(ReindexOutcome::Updated(indexer.reconcile(&documents)?))
+}
+
+fn static_documents(base: &Path, scope: SearchScope) -> Result<Vec<SourceDocument>> {
     let mut documents = Vec::new();
     if scope.includes(SourceKind::Apache) {
-        for apache in read_apache_documents(&base)? {
+        for apache in read_apache_documents(base)? {
             documents.extend(apache_documents(&apache)?);
         }
     }
     if scope.includes(SourceKind::Page) {
-        documents.extend(public_pages(&base)?);
+        documents.extend(public_pages(base)?);
     }
-    if scope.includes(SourceKind::Download) {
-        let store = FileStore::new(&env::var("EGOROFF_STORE_URI").unwrap_or_default());
-        documents.extend(download_documents(&path, &store).await?);
+    Ok(documents)
+}
+
+async fn reindex_downloads(path: &Path, store: &FileStore) -> Result<ReindexOutcome> {
+    let scope = SearchScope::Downloads;
+    if SearchIndexer::is_current(path, scope)? {
+        let documents = download_documents(path, store).await?;
+        if SearchIndexer::downloads_current(path, &documents)? {
+            return Ok(ReindexOutcome::Current);
+        }
     }
 
+    // The preliminary inventory can only establish a no-op. A refresh must
+    // reserve its generation before fetching the inventory it will publish.
+    let indexer = SearchIndexer::begin(path, scope)?;
+    let documents = download_documents(path, store).await?;
     Ok(ReindexOutcome::Updated(indexer.reconcile(&documents)?))
 }
 
@@ -351,7 +388,167 @@ fn section<'a>(graph: &'a SiteGraph<'_>, id: &str) -> Result<&'a SiteSection> {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        fs::{self, File, FileTimes},
+        sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        },
+        time::{Duration, UNIX_EPOCH},
+    };
+
+    use axum::{Json, Router, routing::get};
+    use rusqlite::Connection;
+    use serde_json::json;
+    use tokio::net::TcpListener;
+
     use super::*;
+
+    #[tokio::test]
+    async fn static_refresh_only_writes_when_the_release_content_changes() -> Result<()> {
+        // Arrange
+        let data = tempfile::tempdir()?;
+        let base = data.path();
+        let path = base.join(DATABASE);
+        let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for directory in ["apache", "static"] {
+            fs::create_dir(base.join(directory))?;
+        }
+        for input in ["apache/config.json", "static/map.json"] {
+            fs::copy(repository.join(input), base.join(input))?;
+        }
+        let scope = SearchScope::Static;
+        assert!(matches!(
+            reindex_at(&path, base, scope).await?,
+            ReindexOutcome::Updated(_)
+        ));
+        let connection = Connection::open(&path)?;
+        let generations = |kind: &str| {
+            connection.query_row(
+                "SELECT requested_generation, indexed_generation
+                 FROM search_state WHERE kind = ?1",
+                [kind],
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+            )
+        };
+        let file = File::open(&path)?;
+        file.set_times(FileTimes::new().set_modified(UNIX_EPOCH + Duration::from_secs(60)))?;
+        let modified = file.metadata()?.modified()?;
+
+        // Act
+        let unchanged = reindex_at(&path, base, scope).await?;
+        let unchanged_mtime = file.metadata()?.modified()?;
+        let unchanged_generations = (generations("apache")?, generations("page")?);
+        let mut home = read_site_map(base)?;
+        home.descr = "Updated homepage description".to_owned();
+        fs::write(base.join("static/map.json"), serde_json::to_vec(&home)?)?;
+        let changed = reindex_at(&path, base, scope).await?;
+
+        // Assert
+        assert!(matches!(unchanged, ReindexOutcome::Current));
+        assert_eq!(unchanged_mtime, modified);
+        assert_eq!(unchanged_generations, ((1, 1), (1, 1)));
+        assert!(matches!(changed, ReindexOutcome::Updated(_)));
+        assert_eq!(
+            (generations("apache")?, generations("page")?),
+            ((2, 2), (2, 2))
+        );
+        let published: String = connection.query_row(
+            "SELECT body FROM search_document WHERE kind = 'page' AND source_key = '/'",
+            [],
+            |row| row.get(0),
+        )?;
+        assert!(published.contains("Updated homepage description"));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn downloads_skip_unchanged_inventory_and_refetch_after_reserving() -> Result<()> {
+        // Arrange
+        let data = tempfile::tempdir()?;
+        let path = data.path().join(DATABASE);
+        drop(Sqlite::open(&path, Mode::ReadWrite)?);
+        let db = Connection::open(&path)?;
+        db.execute_batch(
+            "INSERT INTO folder VALUES ('files', 'Utilities');
+             INSERT INTO file VALUES (1, 'A download');",
+        )?;
+        let generations = || {
+            db.query_row(
+                "SELECT requested_generation, indexed_generation
+                 FROM search_state WHERE kind = 'download'",
+                [],
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+            )
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let store = FileStore::new(&format!("http://{}/", listener.local_addr()?));
+        let requests = Arc::new(AtomicUsize::new(0));
+        let requests_seen = Arc::clone(&requests);
+        let app = Router::new().route(
+            "/api/files",
+            get(move || {
+                let path = match requests_seen.fetch_add(1, Ordering::SeqCst) {
+                    0 | 1 => "original.zip",
+                    2 => "preliminary.zip",
+                    _ => "published.zip",
+                };
+                async move { Json(json!([{"id": 1, "path": path, "size": 20}])) }
+            }),
+        );
+        tokio::spawn(async move { axum::serve(listener, app).await });
+
+        assert!(matches!(
+            reindex_downloads(&path, &store).await?,
+            ReindexOutcome::Updated(_)
+        ));
+        let initial_generations = generations()?;
+        let file = File::open(&path)?;
+        file.set_times(FileTimes::new().set_modified(UNIX_EPOCH + Duration::from_secs(60)))?;
+        let modified = file.metadata()?.modified()?;
+
+        // Act
+        let unchanged = reindex_downloads(&path, &store).await?;
+        let unchanged_generations = generations()?;
+        let unchanged_mtime = file.metadata()?.modified()?;
+        let unchanged_requests = requests.load(Ordering::SeqCst);
+        let changed = reindex_downloads(&path, &store).await?;
+
+        // Assert
+        assert!(matches!(unchanged, ReindexOutcome::Current));
+        assert_eq!(unchanged_generations, initial_generations);
+        assert_eq!(unchanged_mtime, modified);
+        assert_eq!(unchanged_requests, 2);
+        assert!(matches!(changed, ReindexOutcome::Updated(_)));
+        assert_eq!(requests.load(Ordering::SeqCst), 4);
+        assert_eq!(
+            generations()?,
+            (initial_generations.0 + 1, initial_generations.1 + 1)
+        );
+        let published: String = db.query_row(
+            "SELECT url FROM search_document WHERE kind = 'download'",
+            [],
+            |row| row.get(0),
+        )?;
+        assert_eq!(published, "/storage/files/published.zip");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn downloads_can_initialize_a_missing_database() -> Result<()> {
+        // Arrange
+        let data = tempfile::tempdir()?;
+        let path = data.path().join(DATABASE);
+        let store = FileStore::new("http://127.0.0.1/");
+
+        // Act
+        let outcome = reindex_downloads(&path, &store).await?;
+
+        // Assert
+        assert!(matches!(outcome, ReindexOutcome::Updated(_)));
+        assert!(SearchIndexer::is_current(&path, SearchScope::Downloads)?);
+        Ok(())
+    }
 
     #[test]
     fn apache_indexes_anchors_and_keeps_unanchored_content() -> Result<()> {

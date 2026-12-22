@@ -168,6 +168,10 @@ egoroff reindex --source downloads     # Refresh the file store inventory
 
 Use `--source blog`, `--source apache` or `--source pages` for an individual source. Initial rollout can run `egoroff reindex` once or combine static refresh and bootstrap. Bootstrap exits successfully when both of its sources are already current. Refresh static content from the current release image and refresh downloads when the file store inventory changes. Admin download writes update titles and visibility using the latest indexed inventory.
 
+Static and download refreshes compare their input with the current index through read-only database connections. When the source is unchanged and the index is current, the command exits without writing to SQLite. A changed download inventory is fetched again after the job reserves a generation. A static refresh records the requested generations for Apache and pages before reading release content and can reserve a new generation only if both still match.
+
+Serialize releases that use different images and let each static refresh finish before starting the next release. An unchanged hook exits without a SQLite reservation, so it cannot fence an overlapping refresh from another image.
+
 Production replicas and refresh jobs use the shared `/data/data/egoroff.db` on CephFS with SQLite rollback journaling. Keep all clients on this database path and retain CephFS cross-node file locking. The database and its journal must share a directory.
 
 #### Search state transitions
@@ -177,7 +181,7 @@ For each source, compare `requested_generation` with `indexed_generation` to see
 | Index transition | Durable state and API behavior |
 | --- | --- |
 | Initial setup or format change | A source with no committed generation or a different format keeps the API at 503 until a compatible refresh commits. |
-| Refresh reserved | The job increments `requested_generation` for the selected sources before reading external content. If the index was ready, requests continue to use the previous committed snapshot. |
+| Refresh reserved | The job increments `requested_generation` for the selected sources. If the index was ready, requests continue to use the previous committed snapshot. |
 | Refresh published | One transaction checks the reservation and commits the selected sources, their format and their `indexed_generation`. The API reads the new snapshot on subsequent requests. |
 | Refresh failed or superseded | The job exits nonzero and keeps the previous committed snapshot. A newer reservation for any selected source invalidates the older job's publication, as does a committed format newer than the job supports. |
 | Legacy write needs repair | Database triggers remove affected index rows and record pending public posts or downloads when an older writer cannot repopulate them. Search returns 503 while pending rows remain. |
@@ -222,9 +226,11 @@ sum by (status) (
 )
 ```
 
+For slow `GET /blog/{path}` requests, compare per-instance increases in `egoroff_blog_article_duration_seconds_sum` by `phase` with `axum_http_requests_duration_seconds_sum` for the same route and time window. Use the corresponding `_count` increases to compare mean durations. The `queue` phase measures blocking-pool and SQLite mutex waits, `lookup` measures SQLite reads including remaps, and `render` measures article rendering and cache work including typograph. The application labels article timing samples only by phase. HTTP duration also covers middleware and page template rendering.
+
 Check reindex job exit codes and logs alongside the HTTP metrics. Exit 0 confirms the selected sources completed or were already current. A partial refresh can exit 0 and report `ready: false` when another source still needs work. Probe `/api/v2/search/?q=apache&start=1` to confirm HTTP 200 after recovery. A 503 body of `search is busy` indicates reader contention, while `search index is not ready` indicates an availability check failed.
 
-If the index is unready, check the per-source generations and formats in `search_state` and count rows in `search_post_pending` and `search_download_pending` through a read-only SQLite connection. Finish or stop older jobs and retire older application writers before rerunning a refresh from the current release image. Use `--source bootstrap` to recover blog and downloads together, `--source static` to recover the release content, or a single source when the affected source is known. For an inventory refresh that failed while serving an earlier snapshot, rerun `--source downloads` after the file store is healthy. Each retry reserves its own generation.
+If the index is unready, check the per-source generations and formats in `search_state` and count rows in `search_post_pending` and `search_download_pending` through a read-only SQLite connection. Finish or stop older jobs and retire older application writers before rerunning a refresh from the current release image. Use `--source bootstrap` to recover blog and downloads together, `--source static` to recover the release content, or a single source when the affected source is known. For an inventory refresh that failed while serving an earlier snapshot, rerun `--source downloads` after the file store is healthy.
 
 ## Development
 

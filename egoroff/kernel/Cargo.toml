@@ -17,6 +17,7 @@ quick-xml = "0.42.0"
 pulldown-cmark = "0.13.6"
 anyhow = { workspace = true }
 itertools = "0.16.0"
+metrics = "0.25"
 tower-sessions = { workspace = true }
 async-trait = { workspace = true }
 base64 = "0.23.1"

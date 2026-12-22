@@ -28,7 +28,7 @@ fn text_html_respose<T: Template>(t: T) -> Response {
                 (
                     http::header::CONTENT_SECURITY_POLICY,
                     http::HeaderValue::from_static(
-                        "default-src 'none'; script-src 'self'; frame-ancestors 'self'; connect-src 'self'; img-src 'self' data: *.ggpht.com avatars.githubusercontent.com *.googleusercontent.com i.imgur.com; style-src 'self' 'unsafe-inline' fonts.googleapis.com; font-src 'self' fonts.googleapis.com fonts.gstatic.com;",
+                        "default-src 'none'; script-src 'self'; frame-ancestors 'self'; connect-src 'self'; img-src 'self' data: *.ggpht.com avatars.githubusercontent.com *.googleusercontent.com i.imgur.com; style-src 'self' 'unsafe-inline'; font-src 'self';",
                     ),
                 ),
                 (
@@ -228,9 +228,35 @@ impl IntoResponse for Admin<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{BlogIndex, BlogRequest, Poster, Template};
-    use axum::extract::Query;
+    use super::{BlogIndex, BlogRequest, Index, Poster, Template};
+    use anyhow::Context;
+    use axum::{extract::Query, http::header, response::IntoResponse};
     use rstest::rstest;
+
+    #[test]
+    fn html_response_allows_local_fonts_and_styles() -> anyhow::Result<()> {
+        // Arrange and act
+        let response = Index::default().into_response();
+        let csp = response
+            .headers()
+            .get(header::CONTENT_SECURITY_POLICY)
+            .context("Missing Content-Security-Policy header")?
+            .to_str()?;
+
+        // Assert
+        for (name, expected) in [
+            ("style-src", "style-src 'self' 'unsafe-inline'"),
+            ("font-src", "font-src 'self'"),
+        ] {
+            let directives: Vec<_> = csp
+                .split(';')
+                .map(str::trim)
+                .filter(|directive| directive.split_whitespace().next() == Some(name))
+                .collect();
+            assert_eq!(directives, [expected]);
+        }
+        Ok(())
+    }
 
     #[rstest]
     #[case("", 1, "index")]

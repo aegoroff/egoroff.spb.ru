@@ -13,6 +13,8 @@
     "lint": "node --require ./scripts/eslint-ts6-alias.cjs ./node_modules/eslint/bin/eslint.js src/"
   },
   "dependencies": {
+    "@fontsource-variable/noto-serif": "^5.3.1",
+    "@fontsource-variable/open-sans": "^5.3.1",
     "@fortawesome/fontawesome-svg-core": "^7.3.1",
     "@fortawesome/free-brands-svg-icons": "^7.3.1",
     "@fortawesome/free-solid-svg-icons": "^7.3.1",
@@ -27,6 +29,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@fontsource-utils/scss": "^0.3.0",
     "@types/bun": "^1.5.0",
     "@types/node": "^26.6.12",
     "@typescript/typescript6": "^6.0.2",

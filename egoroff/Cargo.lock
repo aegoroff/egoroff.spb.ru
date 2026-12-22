@@ -1707,6 +1707,7 @@ dependencies = [
  "ego-tree",
  "itertools",
  "lol_html",
+ "metrics",
  "percent-encoding",
  "pulldown-cmark",
  "quick-xml",

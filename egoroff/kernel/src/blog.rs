@@ -1,6 +1,7 @@
 use std::{
     collections::HashMap,
     sync::{Arc, PoisonError},
+    time::Instant,
 };
 
 use anyhow::Result;
@@ -99,24 +100,42 @@ impl Blog {
     }
 
     pub async fn article(&self, id: i64) -> Result<Lookup> {
-        let stored = self
+        let queued_at = Instant::now();
+        let (stored, queue, lookup) = self
             .db
             .call(move |storage| {
-                match storage.get_new_post_id(id) {
-                    Ok(new_id) => return Ok(Lookup::Moved(new_id)),
-                    Err(e) if is_not_found(&e) => {}
-                    Err(e) => return Err(e),
-                }
-                match storage.get_post(id) {
-                    Ok(post) if post.is_public => Ok(Lookup::Found(post)),
-                    Ok(_) => Ok(Lookup::NotFound),
-                    Err(e) if is_not_found(&e) => Ok(Lookup::NotFound),
+                let lookup_started = Instant::now();
+                let stored = match storage.get_new_post_id(id) {
+                    Ok(new_id) => Ok(Lookup::Moved(new_id)),
+                    Err(e) if is_not_found(&e) => match storage.get_post(id) {
+                        Ok(post) if post.is_public => Ok(Lookup::Found(post)),
+                        Ok(_) => Ok(Lookup::NotFound),
+                        Err(e) if is_not_found(&e) => Ok(Lookup::NotFound),
+                        Err(e) => Err(e),
+                    },
                     Err(e) => Err(e),
-                }
+                };
+                Ok((
+                    stored,
+                    lookup_started.duration_since(queued_at),
+                    lookup_started.elapsed(),
+                ))
             })
             .await?;
-        Ok(match stored {
-            Lookup::Found(post) => Lookup::Found(self.render_article(post)?),
+        metrics::histogram!("egoroff_blog_article_duration_seconds", "phase" => "queue")
+            .record(queue.as_secs_f64());
+        metrics::histogram!("egoroff_blog_article_duration_seconds", "phase" => "lookup")
+            .record(lookup.as_secs_f64());
+
+        Ok(match stored? {
+            Lookup::Found(post) => {
+                let render_started = Instant::now();
+                let article = self.render_article(post);
+                let render = render_started.elapsed();
+                metrics::histogram!("egoroff_blog_article_duration_seconds", "phase" => "render")
+                    .record(render.as_secs_f64());
+                Lookup::Found(article?)
+            }
             Lookup::Moved(new_id) => Lookup::Moved(new_id),
             Lookup::NotFound => Lookup::NotFound,
         })
@@ -394,6 +413,9 @@ mod tests {
     use crate::lock_test;
     use crate::sqlite::{Mode, Sqlite};
     use chrono::TimeZone;
+    use metrics::{
+        Counter, Gauge, Histogram, Key, KeyName, Metadata, Recorder, SharedString, Unit,
+    };
     use rstest::{fixture, rstest};
 
     #[fixture]
@@ -433,6 +455,50 @@ mod tests {
         for p in posts {
             blog.update(p).await.unwrap();
         }
+    }
+
+    #[derive(Default)]
+    struct ArticlePhaseRecorder(std::cell::RefCell<Vec<Key>>);
+
+    impl Recorder for ArticlePhaseRecorder {
+        fn describe_counter(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+        fn describe_gauge(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+        fn describe_histogram(&self, _: KeyName, _: Option<Unit>, _: SharedString) {}
+
+        fn register_counter(&self, _: &Key, _: &Metadata<'_>) -> Counter {
+            Counter::noop()
+        }
+
+        fn register_gauge(&self, _: &Key, _: &Metadata<'_>) -> Gauge {
+            Gauge::noop()
+        }
+
+        fn register_histogram(&self, key: &Key, _: &Metadata<'_>) -> Histogram {
+            self.0.borrow_mut().push(key.clone());
+            Histogram::noop()
+        }
+    }
+
+    #[rstest]
+    #[tokio::test]
+    async fn article_records_only_the_phases_reached(blog: Blog) -> Result<()> {
+        // Arrange
+        blog.update(post(1, true)).await?;
+        let recorder = ArticlePhaseRecorder::default();
+        let _recording = metrics::set_default_local_recorder(&recorder);
+
+        // Act
+        blog.article(1).await?;
+        blog.article(1).await?;
+        blog.article(2).await?;
+
+        // Assert
+        let expected = [
+            "queue", "lookup", "render", "queue", "lookup", "render", "queue", "lookup",
+        ]
+        .map(|phase| Key::from_parts("egoroff_blog_article_duration_seconds", &[("phase", phase)]));
+        assert_eq!(recorder.0.borrow().as_slice(), expected);
+        Ok(())
     }
 
     #[tokio::test(flavor = "current_thread")]

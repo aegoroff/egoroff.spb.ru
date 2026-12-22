@@ -49,7 +49,12 @@ pub async fn run(matches: &ArgMatches) -> ExitCode {
             ExitCode::SUCCESS
         }
         Ok(server::ReindexOutcome::Current) => {
-            println!("Blog and download search sources are already current");
+            let message = match scope {
+                SearchScope::Downloads => "Download search inventory is already current",
+                SearchScope::Static => "Apache and public page search sources are already current",
+                _ => "Blog and download search sources are already current",
+            };
+            println!("{message}");
             ExitCode::SUCCESS
         }
         Err(error) => {

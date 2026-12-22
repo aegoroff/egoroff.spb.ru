@@ -30,6 +30,17 @@ describe('injectAssets', () => {
     expect(html).not.toContain('will be auto injected')
   })
 
+  test('loads styles and fonts without a third-party stylesheet or preconnect', () => {
+    const manifest = { main: { ...entry, css: ['css/main.css'] } }
+
+    const [head] = injectAssets(template, manifest).split('</head>')
+
+    expect(head.match(/<link[^>]*rel="stylesheet"[^>]*>/g)).toEqual([
+      '<link rel="stylesheet" href="/css/main.css">',
+    ])
+    expect(head).not.toContain('rel="preconnect"')
+  })
+
   test('rejects a missing entry', () => {
     expect(() => injectAssets(template, {})).toThrow('entry chunk')
   })

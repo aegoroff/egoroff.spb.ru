@@ -1,0 +1,28 @@
+@use "sass:map";
+@use "@fontsource-utils/scss" as fontsource;
+@use "@fontsource-variable/open-sans/scss" as open-sans;
+@use "@fontsource-variable/noto-serif/scss" as noto-serif;
+
+@mixin site-font($metadata, $styles) {
+  @include fontsource.generator(
+    $metadata: $metadata,
+    $family: map.get($metadata, family),
+    $styles: $styles,
+    $axes: wght
+  ) using ($face) {
+    // Keep the original weight matching while both faces share a variable file.
+    @each $weight in 400, 700 {
+      @font-face {
+        font-family: map.get($face, font-family);
+        font-style: map.get($face, font-style);
+        font-display: swap;
+        font-weight: $weight;
+        src: map.get($face, src);
+        unicode-range: map.get($face, unicode-range);
+      }
+    }
+  }
+}
+
+@include site-font(open-sans.$metadata, normal);
+@include site-font(noto-serif.$metadata, (normal, italic));

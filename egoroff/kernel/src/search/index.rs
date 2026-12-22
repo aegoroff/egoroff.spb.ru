@@ -1,10 +1,12 @@
 use std::{
-    collections::{BTreeSet, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     path::Path,
 };
 
 use percent_encoding::percent_decode_str;
-use rusqlite::{Connection, OpenFlags, Transaction, TransactionBehavior, params};
+use rusqlite::{
+    Connection, OpenFlags, OptionalExtension, Transaction, TransactionBehavior, params,
+};
 
 use crate::{
     converter::{markdown2html, xml2html},
@@ -51,7 +53,7 @@ impl SearchScope {
 }
 
 /// A public document extracted from the source inventory.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SourceDocument {
     pub kind: SourceKind,
     pub key: String,
@@ -81,12 +83,52 @@ pub struct SearchIndexer {
 impl SearchIndexer {
     /// Checks the last committed refresh state for a scope.
     pub fn is_current(path: &Path, scope: SearchScope) -> Result<bool, SearchError> {
-        if !path.try_exists()? {
-            return Ok(false);
+        read_snapshot(path, |tx| is_current(tx, scope))
+    }
+
+    /// Checks a complete download inventory against one read-only SQLite snapshot.
+    pub fn downloads_current(path: &Path, sources: &[SourceDocument]) -> Result<bool, SearchError> {
+        validate(SearchScope::Downloads, sources)?;
+        read_snapshot(path, |tx| {
+            Ok(is_settled(tx, SearchScope::Downloads)?
+                && download_manifest_matches(tx, sources)?
+                && indexed_downloads_match(tx)?)
+        })
+    }
+
+    /// Loads Apache and page documents and reserves a refresh only if they changed.
+    pub fn begin_static_if_needed(
+        path: &Path,
+        load: impl FnOnce() -> anyhow::Result<Vec<SourceDocument>>,
+    ) -> anyhow::Result<Option<(Self, Vec<SourceDocument>)>> {
+        let reader = open_read_only(path)?;
+        let observed = reader
+            .as_ref()
+            .map(static_generations)
+            .transpose()?
+            .unwrap_or_default();
+        let sources = load()?;
+        let scope = SearchScope::Static;
+        validate(scope, &sources)?;
+        if let Some(mut reader) = reader
+            && static_snapshot_matches(&mut reader, observed, &sources)?
+        {
+            return Ok(None);
         }
-        let mut connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-        let tx = connection.transaction()?;
-        Ok(is_current(&tx, scope)?)
+
+        let mut conn = Sqlite::open(path, Mode::ReadWrite)?.into_connection();
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        verify_static_generations(&tx, observed)?;
+        let reservations = reserve(&tx, scope)?;
+        tx.commit()?;
+        Ok(Some((
+            Self {
+                conn,
+                scope,
+                reservations,
+            },
+            sources,
+        )))
     }
 
     pub fn begin(path: &Path, scope: SearchScope) -> Result<Self, SearchError> {
@@ -106,6 +148,9 @@ impl SearchIndexer {
     /// or a legacy writer invalidated indexed content.
     pub fn begin_bootstrap_if_needed(path: &Path) -> Result<Option<Self>, SearchError> {
         let scope = SearchScope::Bootstrap;
+        if Self::is_current(path, scope)? {
+            return Ok(None);
+        }
         let mut conn = Sqlite::open(path, Mode::ReadWrite)?.into_connection();
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         if is_current(&tx, scope)? {
@@ -203,15 +248,97 @@ impl SearchIndexer {
     }
 }
 
-fn reserve(conn: &Connection, scope: SearchScope) -> rusqlite::Result<Vec<(SourceKind, i64)>> {
+fn read_snapshot(
+    path: &Path,
+    check: impl FnOnce(&Connection) -> rusqlite::Result<bool>,
+) -> Result<bool, SearchError> {
+    let Some(mut connection) = open_read_only(path)? else {
+        return Ok(false);
+    };
+    let tx = connection.transaction()?;
+    Ok(check(&tx)?)
+}
+
+fn open_read_only(path: &Path) -> Result<Option<Connection>, SearchError> {
+    if !path.try_exists()? {
+        return Ok(None);
+    }
+    Ok(Some(Connection::open_with_flags(
+        path,
+        OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )?))
+}
+
+fn static_generations(conn: &Connection) -> rusqlite::Result<[i64; 2]> {
+    let migrated: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name = 'search_state' AND type = 'table')",
+        [],
+        |row| row.get(0),
+    )?;
+    if !migrated {
+        return Ok([0; 2]);
+    }
+    conn.query_row(
+        "SELECT apache.requested_generation, page.requested_generation
+         FROM search_state AS apache CROSS JOIN search_state AS page
+         WHERE apache.kind = 'apache' AND page.kind = 'page'",
+        [],
+        |row| Ok([row.get(0)?, row.get(1)?]),
+    )
+}
+
+fn verify_static_generations(conn: &Connection, observed: [i64; 2]) -> Result<(), SearchError> {
+    if static_generations(conn)? != observed {
+        return Err(SearchError::Superseded);
+    }
+    Ok(())
+}
+
+fn static_snapshot_matches(
+    conn: &mut Connection,
+    observed: [i64; 2],
+    sources: &[SourceDocument],
+) -> Result<bool, SearchError> {
+    // Generate terms before acquiring SQLite's shared read lock.
+    let mut expected = HashMap::<_, HashMap<_, _>>::new();
+    for doc in sources {
+        expected
+            .entry(doc.kind)
+            .or_default()
+            .insert(doc.key.as_str(), IndexedDocument::new(doc.clone()));
+    }
+    let tx = conn.transaction()?;
+    verify_static_generations(&tx, observed)?;
+    Ok(is_settled(&tx, SearchScope::Static)? && indexed_static_matches(&tx, expected)?)
+}
+
+fn is_settled(conn: &Connection, scope: SearchScope) -> rusqlite::Result<bool> {
+    if !is_current(conn, scope)? {
+        return Ok(false);
+    }
+    let mut statement = conn.prepare(
+        "SELECT requested_generation = indexed_generation FROM search_state WHERE kind = ?1",
+    )?;
+    for kind in scope.kinds() {
+        if !statement.query_row([kind.as_str()], |row| row.get::<_, bool>(0))? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn reserve(conn: &Connection, scope: SearchScope) -> Result<Vec<(SourceKind, i64)>, SearchError> {
     let mut statement = conn.prepare_cached(
         "UPDATE search_state SET requested_generation = requested_generation + 1
-         WHERE kind = ?1 RETURNING requested_generation",
+         WHERE kind = ?1 AND format_version <= ?2 RETURNING requested_generation",
     )?;
     scope
         .kinds()
         .map(|kind| {
-            let generation = statement.query_row([kind.as_str()], |row| row.get(0))?;
+            let generation = statement
+                .query_row(params![kind.as_str(), FORMAT_VERSION], |row| row.get(0))
+                .optional()?
+                .ok_or(SearchError::Superseded)?;
             Ok((kind, generation))
         })
         .collect()
@@ -332,9 +459,68 @@ const DOWNLOADS_QUERY: &str =
             m.keywords, m.body, m.download_id
      FROM search_download AS m JOIN file ON file.id = m.download_id";
 
+fn download_manifest_matches(
+    conn: &Connection,
+    sources: &[SourceDocument],
+) -> rusqlite::Result<bool> {
+    let mut supplied: HashMap<_, _> = sources.iter().map(|doc| (doc.key.as_str(), doc)).collect();
+    let mut statement = conn.prepare(
+        "SELECT source_key, url, title, keywords, body, download_id FROM search_download",
+    )?;
+    for row in statement.query_map([], map_download)? {
+        let manifest = row?;
+        if supplied.remove(manifest.key.as_str()) != Some(&manifest) {
+            return Ok(false);
+        }
+    }
+    Ok(supplied.is_empty())
+}
+
+fn indexed_downloads_match(conn: &Connection) -> rusqlite::Result<bool> {
+    let mut source_statement = conn.prepare(&format!("{DOWNLOADS_QUERY} ORDER BY m.source_key"))?;
+    let mut indexed_statement = conn.prepare(&format!(
+        "{INDEXED_DOCUMENTS_QUERY} WHERE kind = 'download' ORDER BY source_key"
+    ))?;
+    let sources = source_statement.query_map([], map_download)?;
+    let mut indexed = indexed_statement.query_map([], IndexedDocument::from_row)?;
+    for source in sources {
+        if indexed.next().transpose()? != Some(IndexedDocument::new(source?)) {
+            return Ok(false);
+        }
+    }
+    Ok(indexed.next().transpose()?.is_none())
+}
+
+const INDEXED_DOCUMENTS_QUERY: &str = "SELECT source_key, url, title, keywords, body, download_id,
+            identifier_terms, title_terms, keyword_terms, body_terms, exact_terms, kind
+     FROM search_document";
+
+fn indexed_static_matches(
+    conn: &Connection,
+    mut expected: HashMap<SourceKind, HashMap<&str, IndexedDocument>>,
+) -> rusqlite::Result<bool> {
+    let mut statement = conn.prepare(&format!(
+        "{INDEXED_DOCUMENTS_QUERY} WHERE kind IN ('apache', 'page')"
+    ))?;
+    for row in statement.query_map([], IndexedDocument::from_row)? {
+        let indexed = row?;
+        let matching = expected
+            .get_mut(&indexed.source.kind)
+            .and_then(|by_key| by_key.remove(indexed.source.key.as_str()));
+        if matching != Some(indexed) {
+            return Ok(false);
+        }
+    }
+    Ok(expected.values().all(HashMap::is_empty))
+}
+
 fn map_download(row: &rusqlite::Row) -> rusqlite::Result<SourceDocument> {
+    map_source(row, SourceKind::Download)
+}
+
+fn map_source(row: &rusqlite::Row, kind: SourceKind) -> rusqlite::Result<SourceDocument> {
     Ok(SourceDocument {
-        kind: SourceKind::Download,
+        kind,
         key: row.get(0)?,
         url: row.get(1)?,
         title: row.get(2)?,
@@ -507,6 +693,7 @@ fn post_text(text: &str, markdown: bool) -> String {
     plain_html(html.as_deref().unwrap_or(text))
 }
 
+#[derive(Eq, PartialEq)]
 pub(crate) struct IndexedDocument {
     source: SourceDocument,
     identifier_terms: String,
@@ -517,6 +704,17 @@ pub(crate) struct IndexedDocument {
 }
 
 impl IndexedDocument {
+    fn from_row(row: &rusqlite::Row) -> rusqlite::Result<Self> {
+        Ok(Self {
+            source: map_source(row, SourceKind::from_row(row, 11)?)?,
+            identifier_terms: row.get(6)?,
+            title_terms: row.get(7)?,
+            keyword_terms: row.get(8)?,
+            body_terms: row.get(9)?,
+            exact_terms: row.get(10)?,
+        })
+    }
+
     fn new(mut source: SourceDocument) -> Self {
         source.title = normalize_whitespace(&source.title);
         source.keywords = normalize_whitespace(&source.keywords);
