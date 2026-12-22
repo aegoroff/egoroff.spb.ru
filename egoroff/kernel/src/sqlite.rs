@@ -24,8 +24,6 @@ pub const DATABASE: &str = "egoroff.db";
 
 /// Fits every distinct statement below, so none is evicted and re-parsed.
 const STATEMENT_CACHE_CAPACITY: usize = 64;
-const NEXT_POST_ID: &str = "SELECT COALESCE(MAX(id), 0) + 1 FROM post";
-
 pub struct Sqlite {
     conn: Connection,
 }
@@ -283,10 +281,6 @@ impl Storage for Sqlite {
         Ok(ids.filter_map(std::result::Result::ok).collect())
     }
 
-    fn get_oauth_provider(&self, name: &str) -> anyhow::Result<crate::domain::OAuthProvider> {
-        Ok(Self::read_oauth_provider(&self.conn, name)?)
-    }
-
     fn get_user(&self, federated_id: &str, provider: &str) -> anyhow::Result<User> {
         let mut stmt = self.conn.prepare_cached(
         "SELECT created, email, name, login, avatar_url, federated_id, admin, verified, provider \
@@ -360,12 +354,6 @@ impl Storage for Sqlite {
             .prepare_cached("SELECT post_id FROM post_remap WHERE old_id = ?1")?;
         let params = params![id];
         let post_id = stmt.query_row(params, |row| row.get(0))?;
-        Ok(post_id)
-    }
-
-    fn next_post_id(&mut self) -> anyhow::Result<i64> {
-        let mut stmt = self.conn.prepare_cached(NEXT_POST_ID)?;
-        let post_id = stmt.query_row([], |row| row.get(0))?;
         Ok(post_id)
     }
 
@@ -496,11 +484,12 @@ impl Sqlite {
     pub(crate) fn create_post(&mut self, make: impl FnOnce(i64) -> Post) -> Result<i64, Error> {
         // SQLite's write reservation makes allocation and insertion atomic
         // across application instances using different connections.
-        let tx = self
-            .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let conn = &self.conn;
+        let tx = Self::execute_with_retry(|| {
+            Transaction::new_unchecked(conn, TransactionBehavior::Immediate)
+        })?;
         let id = tx
-            .prepare_cached(NEXT_POST_ID)?
+            .prepare_cached("SELECT COALESCE(MAX(id), 0) + 1 FROM post")?
             .query_row([], |row| row.get(0))?;
         let post = Post { id, ..make(id) };
         let document = search::prepare_post(&post);
@@ -746,6 +735,38 @@ mod tests {
         // Assert
         assert_eq!(i64::try_from(MIGRATIONS.len())?, user_version(&second.conn));
         transaction.rollback()?;
+        Ok(())
+    }
+
+    #[test]
+    fn create_post_retries_while_another_connection_writes() -> anyhow::Result<()> {
+        // Arrange
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("site.db");
+        let mut store = Sqlite::open(&path, Mode::ReadWrite)?;
+        store.conn.busy_timeout(Duration::ZERO)?;
+        let mut writer = Sqlite::open(&path, Mode::ReadWrite)?;
+        let transaction = writer
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+
+        // Act
+        let created = std::thread::scope(|scope| {
+            let created = scope.spawn(|| {
+                store.create_post(|id| Post {
+                    id,
+                    ..Post::default()
+                })
+            });
+            std::thread::sleep(Duration::from_millis(100));
+            transaction.rollback()?;
+            created
+                .join()
+                .map_err(|_| anyhow::anyhow!("post writer panicked"))
+        })?;
+
+        // Assert
+        assert_eq!(created?, 1);
         Ok(())
     }
 

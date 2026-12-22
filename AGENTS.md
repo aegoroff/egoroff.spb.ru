@@ -39,6 +39,7 @@ egoroff → server → kernel
 | Frontend API client | `ui/src/services/ApiService.ts` |
 | Frontend models | `ui/src/models/` |
 | DB / storage logic | `kernel/src/sqlite.rs`, `kernel/src/domain.rs` |
+| Site search | `kernel/src/search/`, `server/src/search_index.rs`, `server/src/handlers/search.rs`, `egoroff/src/cli/reindex.rs`, `ui/src/views/SearchView.vue`, `ui/src/composables/useSiteSearch.ts` |
 
 ## Project Structure
 ```
@@ -130,7 +131,7 @@ bun run lint         # ESLint check
 
 ## Things NOT to do
 - Do not use unsafe code
-- Do not use `unwrap` or `expect` to get `Option` or `Result`
+- Do not use `unwrap` or `expect` to get `Option` or `Result`. The only exception is compiling a constant regex in a `LazyLock`, which may panic on an invalid pattern and must be covered by tests
 - Do not flag performance, copy/paste, or architecture nits in tests unless asked
 - Do not suppress clippy warnings using attribute macros like `#[allow(clippy::unused_self)]`
 - Do not write trivial code comments

@@ -15,6 +15,7 @@ static WORD: LazyLock<Regex> = LazyLock::new(|| {
     }
 });
 static RUSSIAN: LazyLock<Stemmer> = LazyLock::new(|| Stemmer::create(Algorithm::Russian));
+static ENGLISH: LazyLock<Stemmer> = LazyLock::new(|| Stemmer::create(Algorithm::English));
 
 /// Function words that say nothing about the topic of a query.
 const STOP_WORDS: &[&str] = &[
@@ -146,6 +147,8 @@ fn word_stem(token: &str) -> Cow<'_, str> {
     if is_russian_word(token) {
         let normalized = token.replace('ё', "е");
         Cow::Owned(RUSSIAN.stem(&normalized).into_owned())
+    } else if token.chars().all(|c| c.is_ascii_lowercase()) {
+        ENGLISH.stem(token)
     } else {
         Cow::Borrowed(token)
     }

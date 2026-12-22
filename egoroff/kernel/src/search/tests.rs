@@ -551,6 +551,33 @@ fn exact_canonical_identifiers_outrank_mentions(
 }
 
 #[rstest]
+#[case("redirect")]
+#[case("Redirects")]
+#[case("redirected")]
+#[case("redirecting")]
+fn stems_english_words(
+    database: anyhow::Result<FileDatabase>,
+    #[case] query: &str,
+) -> anyhow::Result<()> {
+    // Arrange
+    let db = database?;
+    let document = source(SourceKind::Apache, "guide", "Guide", "External redirects");
+    index(&db.path, SearchScope::All, &[document])?;
+
+    // Act
+    let matches = SearchReader::open(&db.path)?.search(&SearchQuery::new(query, 1)?)?;
+
+    // Assert
+    assert_eq!(matches.total, 1);
+    assert!(matches.items.first().is_some_and(|item| {
+        item.snippet
+            .iter()
+            .any(|segment| segment.matched && segment.text == "redirects")
+    }));
+    Ok(())
+}
+
+#[rstest]
 #[case("веб-сервер")]
 #[case("сервер")]
 #[case("веб сервер")]

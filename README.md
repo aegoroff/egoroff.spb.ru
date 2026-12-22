@@ -151,7 +151,7 @@ The application uses environment variables for configuration:
 
 ### Search
 
-Site search indexes public blog posts, the translated Apache manuals, publicly listed downloads and public landing pages. SQLite FTS5 searches Russian and English text and returns highlighted snippets as plain-text segments. Apache results can link directly to the relevant section.
+Site search indexes public blog posts, the translated Apache manuals, publicly listed downloads and public landing pages. SQLite FTS5 searches Russian and English text, matches inflected word forms in both languages and returns highlighted snippets as plain-text segments. Apache results can link directly to the relevant section.
 
 `GET /api/v2/search/?q=mod_rewrite&start=1` returns `total`, `page`, `pages`, `elapsed_ms` and `items`. Each item carries `kind`, `url`, `title` and `snippet`, an array of `{text, matched}` segments. Use `start=1,11,21,…` for successive pages of 10. Offsets are 1-based and capped at 10,001. Queries can contain up to 16 terms and 200 characters. Every term must match, except common Russian and English function words, which are ignored unless the query contains nothing else. The endpoint returns 400 for invalid input, 503 while the index is unready or the local reader is busy, and 500 for other search errors.
 

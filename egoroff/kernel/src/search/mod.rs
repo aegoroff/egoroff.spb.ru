@@ -14,7 +14,8 @@ pub(crate) use index::{IndexedDocument, prepare_post, refresh_download};
 pub use text::plain_html;
 
 pub(crate) const MIGRATION: &str = include_str!("schema.sql");
-const FORMAT_VERSION: i64 = 1;
+/// Increase whenever the stored terms change, so an older index is rebuilt.
+const FORMAT_VERSION: i64 = 2;
 const PAGE_SIZE: u32 = 10;
 const MAX_START: usize = 10_001;
 const MAX_QUERY_CHARS: usize = 200;

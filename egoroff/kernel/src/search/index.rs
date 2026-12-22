@@ -604,8 +604,12 @@ fn identifier_terms(source: &SourceDocument) -> String {
         last.strip_suffix(".html").unwrap_or(last)
     };
     let decoded = percent_decode_str(identifier).decode_utf8_lossy();
+    // Queries match stems, while ranking compares exact identifiers.
     let identifiers = terms(&decoded)
-        .map(|term| term.exact)
+        .flat_map(|term| {
+            let stem = (term.stem != term.exact).then_some(term.stem);
+            std::iter::once(term.exact).chain(stem)
+        })
         .collect::<Vec<_>>()
         .join(" ");
     format!(" {identifiers} ")
