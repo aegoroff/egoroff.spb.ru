@@ -153,7 +153,7 @@ The application uses environment variables for configuration:
 
 Site search indexes public blog posts, the translated Apache manuals, publicly listed downloads and public landing pages. SQLite FTS5 searches Russian and English text and returns highlighted snippets as plain-text segments. Apache results can link directly to the relevant section.
 
-`GET /api/v2/search/?q=mod_rewrite&start=1` returns `total`, `page`, `pages`, `elapsed_ms` and `items`. Each item carries `kind`, `url`, `title` and `snippet`, an array of `{text, matched}` segments. Use `start=1,11,21,…` for successive pages of 10. Offsets are 1-based and capped at 10,001. Queries can contain up to 16 terms and 200 characters. The endpoint returns 400 for invalid input, 503 while the index is unready or the local reader is busy, and 500 for other search errors.
+`GET /api/v2/search/?q=mod_rewrite&start=1` returns `total`, `page`, `pages`, `elapsed_ms` and `items`. Each item carries `kind`, `url`, `title` and `snippet`, an array of `{text, matched}` segments. Use `start=1,11,21,…` for successive pages of 10. Offsets are 1-based and capped at 10,001. Queries can contain up to 16 terms and 200 characters. Every term must match, except common Russian and English function words, which are ignored unless the query contains nothing else. The endpoint returns 400 for invalid input, 503 while the index is unready or the local reader is busy, and 500 for other search errors.
 
 #### Building and refreshing the index
 
@@ -192,7 +192,7 @@ For each source, compare `requested_generation` with `indexed_generation` to see
 | Edit a published article | The search document updates in the same transaction as the article and its tags. |
 | Unpublish or delete | The transaction removes the article from search. |
 
-At startup the server reads OAuth provider configuration in one snapshot of the application connection. Each replica starts with its search connection closed and serves the index already committed in SQLite.
+At startup the server reads OAuth provider configuration in one snapshot of the application connection. Each replica starts with its search connection closed and serves the index already committed in SQLite. If that index is not ready, the server logs a warning at startup.
 
 | Reader transition | Search effect |
 | --- | --- |
@@ -206,6 +206,7 @@ At startup the server reads OAuth provider configuration in one snapshot of the 
 | Loading | The current query and page are being fetched. |
 | Success | The current response contains results. |
 | Empty | The current response contains zero items, including an out-of-range page. |
+| Invalid | The current request returns 400. |
 | Unready | The current request returns 503. |
 | Error | The current request fails for another reason. |
 

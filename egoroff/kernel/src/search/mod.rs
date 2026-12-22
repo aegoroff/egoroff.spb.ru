@@ -90,9 +90,14 @@ impl SearchQuery {
             return Err(SearchError::InvalidQuery);
         }
 
-        let terms: Vec<_> = text::terms(q).take(MAX_TERMS + 1).collect();
+        let mut terms: Vec<_> = text::terms(q).take(MAX_TERMS + 1).collect();
         if terms.is_empty() || terms.len() > MAX_TERMS {
             return Err(SearchError::InvalidQuery);
+        }
+        // Every remaining term is required, so function words would hide relevant
+        // documents. A query made only of them is still searched as is.
+        if !terms.iter().all(text::Term::is_stop_word) {
+            terms.retain(|term| !term.is_stop_word());
         }
         let exact = match terms.as_slice() {
             [term] => format!(" {} ", term.exact),

@@ -420,6 +420,42 @@ fn weighted_ranking_and_pagination_are_stable(
 }
 
 #[rstest]
+#[case("что такое mod_rewrite", &["mod_rewrite"])]
+#[case("Настройки mod_rewrite в Apache", &["Настройка", "mod_rewrite", "Apache"])]
+#[case("how to use the mod_rewrite", &["use", "mod_rewrite"])]
+#[case("для", &["для"])]
+fn stop_words_are_ignored_unless_the_query_has_nothing_else(
+    database: anyhow::Result<FileDatabase>,
+    #[case] phrase: &str,
+    #[case] highlighted: &[&str],
+) -> anyhow::Result<()> {
+    // Arrange
+    let db = database?;
+    let document = source(
+        SourceKind::Apache,
+        "guide",
+        "Guide",
+        "Настройка для сервера: use mod_rewrite, Apache",
+    );
+    index(&db.path, SearchScope::All, &[document])?;
+
+    // Act
+    let matches = SearchReader::open(&db.path)?.search(&SearchQuery::new(phrase, 1)?)?;
+
+    // Assert
+    assert_eq!(matches.total, 1);
+    let marked: Vec<_> = matches
+        .items
+        .iter()
+        .flat_map(|item| &item.snippet)
+        .filter(|segment| segment.matched)
+        .map(|segment| segment.text.as_str())
+        .collect();
+    assert_eq!(marked, highlighted);
+    Ok(())
+}
+
+#[rstest]
 #[case("   ")]
 #[case("\"*()")]
 #[case("token ".repeat(17))]

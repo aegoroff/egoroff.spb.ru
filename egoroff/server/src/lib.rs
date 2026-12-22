@@ -120,6 +120,7 @@ pub async fn run() -> Result<()> {
         cfg.certs_path,
     )
     .context("Routes creation error")?;
+    search_index::warn_if_unready(&cfg.data_path.join(kernel::sqlite::DATABASE));
 
     http_server(cfg.http_port, app)
         .await

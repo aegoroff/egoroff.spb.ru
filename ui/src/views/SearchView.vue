@@ -10,6 +10,7 @@
             class="form-control w-100"
             aria-label="Поиск по сайту"
             placeholder="Введите текст для поиска"
+            maxlength="200"
             required
           >
         </div>
@@ -23,6 +24,7 @@
 
     <div role="status" class="mb-3">
       <span v-if="state.kind === 'loading'">Поиск…</span>
+      <span v-else-if="state.kind === 'invalid'">Измените запрос: нужно от 1 до 16 слов и не больше 200 символов.</span>
       <span v-else-if="state.kind === 'unready'">Индекс поиска пока недоступен. Попробуйте позже.</span>
       <span v-else-if="state.kind === 'error'">Не удалось выполнить поиск.</span>
       <span v-else-if="state.kind === 'empty'">{{ state.result.total > 0 ? 'На этой странице нет результатов.' : 'Ничего не найдено.' }}</span>

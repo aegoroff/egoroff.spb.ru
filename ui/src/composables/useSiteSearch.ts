@@ -3,10 +3,18 @@ import { shallowReadonly, shallowRef } from 'vue'
 import type { SearchQuery, SearchResponse } from '@/models/search'
 
 type SearchState =
-  | { kind: 'idle' | 'loading' | 'unready' | 'error' }
+  | { kind: 'idle' | 'loading' | FailureKind }
   | { kind: 'success' | 'empty'; result: SearchResponse }
 
+type FailureKind = 'invalid' | 'unready' | 'error'
+
 type SearchFetcher = (query: SearchQuery, signal: AbortSignal) => Promise<SearchResponse>
+
+function failureKind(error: unknown): FailureKind {
+  const status = isAxiosError(error) ? error.response?.status : undefined
+  if (status === 400) return 'invalid'
+  return status === 503 ? 'unready' : 'error'
+}
 
 export function useSiteSearch(fetchSearch: SearchFetcher) {
   const state = shallowRef<SearchState>({ kind: 'idle' })
@@ -34,7 +42,7 @@ export function useSiteSearch(fetchSearch: SearchFetcher) {
       }
     } catch (error) {
       if (pending === request) {
-        state.value = { kind: isAxiosError(error) && error.response?.status === 503 ? 'unready' : 'error' }
+        state.value = { kind: failureKind(error) }
       }
     } finally {
       if (pending === request) {

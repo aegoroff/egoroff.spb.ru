@@ -16,12 +16,92 @@ static WORD: LazyLock<Regex> = LazyLock::new(|| {
 });
 static RUSSIAN: LazyLock<Stemmer> = LazyLock::new(|| Stemmer::create(Algorithm::Russian));
 
+/// Function words that say nothing about the topic of a query.
+const STOP_WORDS: &[&str] = &[
+    "а",
+    "без",
+    "бы",
+    "в",
+    "во",
+    "где",
+    "для",
+    "до",
+    "его",
+    "если",
+    "ещё",
+    "еще",
+    "же",
+    "за",
+    "зачем",
+    "и",
+    "из",
+    "или",
+    "к",
+    "как",
+    "какая",
+    "какие",
+    "какое",
+    "какой",
+    "когда",
+    "ли",
+    "мне",
+    "на",
+    "над",
+    "но",
+    "о",
+    "об",
+    "от",
+    "по",
+    "под",
+    "почему",
+    "при",
+    "с",
+    "со",
+    "так",
+    "такая",
+    "такие",
+    "такое",
+    "такой",
+    "то",
+    "у",
+    "что",
+    "чтобы",
+    "эта",
+    "эти",
+    "это",
+    "этот",
+    "я",
+    "a",
+    "an",
+    "and",
+    "are",
+    "for",
+    "how",
+    "in",
+    "is",
+    "of",
+    "on",
+    "or",
+    "the",
+    "to",
+    "what",
+    "with",
+];
+
 pub(super) struct Term {
     pub range: Range<usize>,
     pub exact: String,
     pub stem: String,
     pub technical: bool,
     pub aliases: Vec<String>,
+}
+
+impl Term {
+    pub fn is_stop_word(&self) -> bool {
+        self.exact
+            .strip_prefix('w')
+            .is_some_and(|word| STOP_WORDS.contains(&word))
+    }
 }
 
 pub(super) fn terms(text: &str) -> impl Iterator<Item = Term> {

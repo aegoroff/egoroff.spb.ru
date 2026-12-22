@@ -14,7 +14,7 @@ export function readSearchUrl(url: URL): SearchQuery {
   const value = start ?? url.hash.slice(1)
   const number = /^\d+$/.test(value) ? Number(value) : 0
   const offset = start === null ? startOfPage(number) : number
-  const valid = Number.isSafeInteger(offset) && offset > 0
+  const valid = offset > 0 && offset <= startOfPage(MAX_SEARCH_PAGE)
   return { q: query, start: valid ? offset : 1 }
 }
 

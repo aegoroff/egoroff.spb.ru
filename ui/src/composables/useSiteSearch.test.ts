@@ -55,7 +55,7 @@ test('clears results on an empty search and ignores a pending failure', async ()
   expect(search.state.value).toEqual({ kind: 'idle' })
 })
 
-test.each([[503, 'unready'], [500, 'error']] as const)('reports HTTP %s as %s', async (status, kind) => {
+test.each([[400, 'invalid'], [503, 'unready'], [500, 'error']] as const)('reports HTTP %s as %s', async (status, kind) => {
   const config = { headers: new AxiosHeaders() }
   const error = new AxiosError(undefined, undefined, config, undefined, {
     config, status, statusText: '', data: '', headers: new AxiosHeaders(),

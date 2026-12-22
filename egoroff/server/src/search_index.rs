@@ -33,6 +33,17 @@ pub enum ReindexOutcome {
     Updated(IndexReport),
 }
 
+/// Logs a warning when search requests would be rejected with 503.
+pub(crate) fn warn_if_unready(database: &Path) {
+    match SearchIndexer::is_current(database, SearchScope::All) {
+        Ok(true) => {}
+        Ok(false) => tracing::warn!(
+            "Search index is not ready: search responds with 503 until 'egoroff reindex' completes"
+        ),
+        Err(error) => tracing::warn!("Cannot check the search index: {error}"),
+    }
+}
+
 /// Rebuilds the selected search sources from the data and content used by the site.
 pub async fn reindex(scope: SearchScope) -> Result<ReindexOutcome> {
     let path = data_path()?.join(DATABASE);

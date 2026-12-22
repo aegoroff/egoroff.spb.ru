@@ -17,6 +17,8 @@ test.each([
   ['?q=test&start=11#3', 11],
   ['?q=test#3abc', 1],
   ['?q=test&start=-1', 1],
+  ['?q=test&start=10001', 10_001],
+  ['?q=test&start=10002', 1],
   ['?q=test&start=9007199254740992', 1],
 ])('reads %s with start %s', (suffix, start) => {
   const url = new URL(`/search/${suffix}`, origin)
