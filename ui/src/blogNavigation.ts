@@ -40,6 +40,8 @@ export function enableBlogNavigation(
       disposeResults = decorate(results)
       displayedUrl = url.href
       document.title = page.title
+      const robots = page.head.querySelector('meta[name="robots"]')
+      if (robots) document.head.querySelector('meta[name="robots"]')?.replaceWith(robots)
       onNavigate(url, page)
       if (!fromHistory && results.getBoundingClientRect().top < 0) {
         results.scrollIntoView({ block: 'start' })

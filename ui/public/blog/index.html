@@ -1,7 +1,11 @@
 {% extends "../index.html" %}
 
 {% block meta %}
+{% if request.tag.is_some() || request.year.is_some() %}
+<meta name="robots" content="noindex, follow"/>
+{% else %}
 <meta name="robots" content="index, follow"/>
+{% endif %}
 {% endblock %}
 
 {%- block content -%}
@@ -24,8 +28,9 @@
                 {%- include "blog/paginator.html" -%}
             {%- endif -%}
         </div>
-        <div class="col-lg-3" id="blogNavigation">
-        </div>
+        <!--noindex-->
+        <div class="col-lg-3" id="blogNavigation" data-nosnippet></div>
+        <!--/noindex-->
     </div>
 </div>
 {%- endblock -%}

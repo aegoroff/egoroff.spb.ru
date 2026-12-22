@@ -225,3 +225,56 @@ impl IntoResponse for Admin<'_> {
         text_html_respose(self)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{BlogIndex, BlogRequest, Poster, Template};
+    use axum::extract::Query;
+    use rstest::rstest;
+
+    #[rstest]
+    #[case("", 1, "index")]
+    #[case("", 2, "index")]
+    #[case("tag=", 1, "index")]
+    #[case("tag=yandex", 1, "noindex")]
+    #[case("tag=yandex", 2, "noindex")]
+    #[case("year=2023", 1, "noindex")]
+    #[case("year=2023&month=2", 2, "noindex")]
+    fn blog_index_robots(
+        #[case] query: &str,
+        #[case] page: i32,
+        #[case] expected: &str,
+    ) -> anyhow::Result<()> {
+        // Arrange
+        let uri = format!("/blog/?{query}").parse()?;
+        let Query(request) = Query::<BlogRequest>::try_from_uri(&uri)?;
+        let request = request
+            .normalize()
+            .ok_or_else(|| anyhow::anyhow!("Invalid filter"))?;
+        let template = BlogIndex {
+            html_class: "blog",
+            title: "Blog",
+            title_path: "",
+            keywords: "",
+            meta_description: "",
+            poster: &Poster {
+                page,
+                ..Default::default()
+            },
+            request: &request,
+            subtitle: "",
+            year: 2023,
+        };
+
+        // Act
+        let html = template.render()?;
+
+        // Assert
+        assert_eq!(html.matches(r#"<meta name="robots""#).count(), 1);
+        assert!(html.contains(&format!(
+            r#"<meta name="robots" content="{expected}, follow""#
+        )));
+        assert!(html.contains(r#"id="blogNavigation" data-nosnippet"#));
+        Ok(())
+    }
+}
