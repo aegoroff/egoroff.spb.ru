@@ -6,11 +6,7 @@
         <main-menu/>
       </div>
       <div class="col">
-        <div class="main-panel">
-          <div class="content-wrapper">
-            <router-view></router-view>
-          </div>
-        </div>
+        <router-view/>
       </div>
     </div>
     <app-toasts/>
@@ -21,7 +17,3 @@
 import MainMenu from '@/components/admin/MainMenu.vue'
 import AppToasts from '@/components/admin/AppToasts.vue'
 </script>
-
-<style scoped>
-
-</style>

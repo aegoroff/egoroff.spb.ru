@@ -10,7 +10,6 @@ workspace = ".."
 kernel = { path = "../kernel" }
 server = { path = "../server" }
 clap = { version = "4.6.10", features = ["std", "color", "suggestions", "cargo"] }
-serde = { workspace = true, features = ["derive"] }
 tokio = { workspace = true, features = ["full"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]

@@ -113,7 +113,7 @@ local profile="debug":
       RUST_LOG="server=debug,axum=info,hyper=info,tower=info,axum_login=info" ./target/"{{profile}}"/egoroff server
     )
 
-# ===== Docker (docker.sh, as-is: buildx multi-arch publish) =====
+# ===== Docker (buildx multi-arch publish) =====
 
 # Build + publish amd64/arm64 images and a multi-arch manifest via buildx.
 # Usage: just docker [tag]   (or set TAG / CARGO_MIRROR env vars)

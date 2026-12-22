@@ -1,4 +1,4 @@
-# Multi-arch image: linux/amd64 + linux/arm64 via buildx (see docker.sh).
+# Multi-arch image: linux/amd64 + linux/arm64 via buildx (see `just docker`).
 # UI and Rust compile on BUILDPLATFORM; final stage matches TARGETPLATFORM.
 
 # build UI
@@ -91,7 +91,6 @@ FROM rust-build-${TARGETARCH} AS rust-build
 
 FROM gcr.io/distroless/static-debian13:latest
 ENV EGOROFF_HTTP_PORT=4200 \
-    EGOROFF_HTTPS_PORT=4201 \
     EGOROFF_CERT_DIR=/data/certs \
     EGOROFF_DATA_DIR=/data/data \
     EGOROFF_HOME_DIR=/
@@ -101,4 +100,3 @@ COPY --from=rust-build /out/egoroff /usr/local/bin/egoroff
 ENTRYPOINT [ "/usr/local/bin/egoroff" ]
 CMD [ "server" ]
 EXPOSE 4200
-EXPOSE 4201

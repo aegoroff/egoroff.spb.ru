@@ -29,6 +29,7 @@ const REPLACES: &[(&str, &str)] = &[
 ];
 
 const PARENTS: &[&str] = &["div1", "div2", "div3"];
+const TABLE_CLASSES: &str = "table table-sm table-striped";
 
 static PARENTS_SET: std::sync::LazyLock<HashSet<&'static str>> =
     std::sync::LazyLock::new(|| PARENTS.iter().copied().collect());
@@ -91,7 +92,7 @@ pub fn xml2html(input: &str) -> Result<String> {
                 }
 
                 if *replace == "table" {
-                    elem.push_attribute(("class", "table table-condensed table-striped"));
+                    elem.push_attribute(("class", TABLE_CLASSES));
                 }
                 if *replace == "acronym" {
                     elem.push_attribute(("class", "initialism"));
@@ -143,8 +144,7 @@ pub fn markdown2html(input: &str) -> Result<String> {
     html::push_html(&mut html, parser);
 
     let table_handler: (Cow<Selector>, ElementContentHandlers) = element!("table", |e| {
-        e.set_attribute("class", "table table-condensed table-striped")
-            .unwrap_or_default();
+        e.set_attribute("class", TABLE_CLASSES).unwrap_or_default();
         Ok(())
     });
 
@@ -242,7 +242,7 @@ mod tests {
     )]
     #[case(
         "<?xml version=\"1.0\"?><table><tr><td>test</td></tr></table>",
-        "<table class=\"table table-condensed table-striped\"><tr><td>test</td></tr></table>"
+        "<table class=\"table table-sm table-striped\"><tr><td>test</td></tr></table>"
     )]
     #[case(
         "<?xml version=\"1.0\"?><acronym>test</acronym>",
@@ -296,6 +296,10 @@ mod tests {
     #[case("## a\nb", "<h2>a</h2>\n<p>b</p>\n")]
     #[case("1. a\n2. b", "<ol>\n<li>a</li>\n<li>b</li>\n</ol>\n")]
     #[case("- a\n- b", "<ul>\n<li>a</li>\n<li>b</li>\n</ul>\n")]
+    #[case(
+        "| Name |\n| --- |\n| test |",
+        "<table class=\"table table-sm table-striped\"><thead><tr><th>Name</th></tr></thead><tbody>\n<tr><td>test</td></tr>\n</tbody></table>\n"
+    )]
     fn markdown2html_tests(#[case] test_data: &str, #[case] expected: &str) {
         // arrange
 

@@ -113,7 +113,7 @@ docker build -t egoroff/egoroff .
 ### Docker
 
 ```bash
-docker run -p 4200:4200 -p 4201:4201 egoroff/egoroff server
+docker run -p 4200:4200 egoroff/egoroff server
 ```
 
 ## Configuration
@@ -121,7 +121,6 @@ docker run -p 4200:4200 -p 4201:4201 egoroff/egoroff server
 The application uses environment variables for configuration:
 
 - `EGOROFF_HTTP_PORT`: HTTP port (default: 4200)
-- `EGOROFF_HTTPS_PORT`: HTTPS port (default: 4201)
 - `EGOROFF_DATA_DIR`: Data storage directory
 - `EGOROFF_HOME_DIR`: Home directory
 - `EGOROFF_STORE_URI`: File store base URI used by the public download listing and download index refresh

@@ -32,19 +32,6 @@
         p example note table ul ol dl pre img blockquote
     </xsl:variable>
 
-
-    <xsl:template match="header">
-        <!-- Дата публикации -->
-        <div class="published">
-            <strong>
-                <xsl:value-of select="$messages/message[@name='last_edition']"/>
-                <xsl:text>:</xsl:text>
-            </strong>
-
-            <span id="plusone-div"></span>
-        </div>
-    </xsl:template>
-
     <!-- relative path to /manual/ -->
     <xsl:variable name="path">
         <xsl:choose>
@@ -605,7 +592,7 @@
 
 
 	<xsl:template match="table">
-		<table class="table table-condensed table-striped">
+		<table class="table table-sm table-striped">
 			<xsl:copy-of select="@*"/>
 			<xsl:apply-templates/>
 		</table>
@@ -659,31 +646,6 @@
 			<xsl:copy-of select="@*"/>
 			<xsl:apply-templates/>
 		</div>
-	</xsl:template>
-
-	<xsl:template match="link">
-		<a itemprop="url">
-			<xsl:attribute name="href">
-                <xsl:choose>
-                    <xsl:when test="@id = 1">
-                        <xsl:text>/portfolio/</xsl:text>
-                    </xsl:when>
-                    <xsl:when test="@id = 2">
-                        <xsl:text>/opinions/</xsl:text>
-                    </xsl:when>
-                    <xsl:when test="@id = 62">
-                        <xsl:text>/portfolio/</xsl:text>
-                    </xsl:when>
-                    <xsl:otherwise>
-                        <xsl:text>/</xsl:text>
-                    </xsl:otherwise>
-                </xsl:choose>
-				<xsl:if test="@name">
-					<xsl:value-of select="@name"/><xsl:text>.html</xsl:text>
-				</xsl:if>
-			</xsl:attribute>
-			<xsl:apply-templates/>
-		</a>
 	</xsl:template>
 
 </xsl:stylesheet>

@@ -31,7 +31,7 @@ egoroff → server → kernel
 | Task | Primary paths |
 |------|---------------|
 | Blog API / pages | `server/src/handlers/blog.rs`, `kernel/src/domain.rs` |
-| Portfolio / downloads | `server/src/handlers/portfolio.rs`, `kernel/src/archive.rs` |
+| Portfolio / downloads | `server/src/handlers/portfolio.rs`, `kernel/src/downloads.rs` |
 | IndieAuth / Micropub | `server/src/handlers/indie.rs`, `server/src/handlers/micropub.rs`, `server/src/auth.rs` |
 | Admin REST API | `server/src/handlers/admin.rs`, `server/src/rest.rs` |
 | Server templates | `server/src/handlers/template.rs`, `ui/public/*.html` |

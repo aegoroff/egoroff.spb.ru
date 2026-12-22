@@ -885,7 +885,6 @@ dependencies = [
  "clap",
  "kernel",
  "mimalloc",
- "serde",
  "server",
  "tokio",
 ]
