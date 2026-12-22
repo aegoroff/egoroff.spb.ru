@@ -20,15 +20,15 @@
     <div class="row">
         <div class="col-lg-6">
             <h2><a href="/blog/">Блог</a></h2>
-            {% if !posts.is_empty() %}
+            {%- if !posts.is_empty() %}
             <dl itemscope itemtype="http://schema.org/BlogPosting" id="log">
-                {% for post in posts %}
-                {% include "blog/post_box.html" %}
-                {% endfor %}
+                {%- for post in posts -%}
+                {%- include "blog/post_box.html" -%}
+                {%- endfor -%}
             </dl>
-            {% else %}
+            {%- else %}
             <p>Пока ничего нового.</p>
-            {% endif %}
+            {%- endif %}
         </div>
         <div class="col-lg-6">
             <h2>Про апачей</h2>

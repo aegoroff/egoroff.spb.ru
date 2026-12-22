@@ -1,12 +1,12 @@
 {% extends "../index.html" %}
 
 {% block meta %}
-{% if request.tag.is_some() || request.year.is_some() %}
+{%- if request.tag.is_some() || request.year.is_some() %}
 <meta name="robots" content="noindex, follow"/>
-{% else %}
+{%- else %}
 <meta name="robots" content="index, follow"/>
-{% endif %}
-{% endblock %}
+{%- endif %}
+{%- endblock %}
 
 {%- block content -%}
 <div class="container" data-blog-list>

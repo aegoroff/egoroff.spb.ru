@@ -1,9 +1,33 @@
 import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
-import { injectAssets } from './inject-askama-assets'
+import { compactTemplate, injectAssets } from './inject-askama-assets'
 
 const template = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')
 const entry = { file: 'js/main-123.js', isEntry: true }
+
+describe('compactTemplate', () => {
+  test('keeps inline separators, non-breaking spaces and adjacent elements', () => {
+    const source = '<p>\r\n  <b>one</b>\n\n  <i>two</i><i>three</i>&nbsp;\u00a0\n</p>'
+
+    expect(compactTemplate(source)).toBe('<p> <b>one</b> <i>two</i><i>three</i>&nbsp;\u00a0 </p>')
+  })
+
+  test('keeps comments, attribute values and Askama expressions verbatim', () => {
+    const link = '<a title="a\n  b" href="{{ url }}">{{ " | " }}</a>'
+    const source = `<!--noindex-->\n    ${link}\n<!--/noindex-->`
+
+    expect(compactTemplate(source)).toBe(`<!--noindex--> ${link} <!--/noindex-->`)
+  })
+
+  test.each(['pre', 'code', 'textarea', 'script', 'style', 'title', 'noscript', 'svg', 'math'])(
+    'preserves whitespace in <%s> and resumes after its closing tag',
+    (tag) => {
+      const block = `<${tag}>\n    <code>\n  a\n\n  b\n</code>\n  </${tag}>`
+
+      expect(compactTemplate(`${block}\n    <p>next</p>`)).toBe(`${block} <p>next</p>`)
+    },
+  )
+})
 
 describe('injectAssets', () => {
   test('injects each stylesheet into the head and only the entry script into the body', () => {

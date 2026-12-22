@@ -228,10 +228,70 @@ impl IntoResponse for Admin<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::{BlogIndex, BlogRequest, Index, Poster, Template};
+    use super::{BlogIndex, BlogPost, BlogRequest, Index, Post, Poster, SmallPost, Template};
     use anyhow::Context;
     use axum::{extract::Query, http::header, response::IntoResponse};
     use rstest::rstest;
+
+    #[test]
+    fn compact_index_preserves_post_summaries() -> anyhow::Result<()> {
+        // Arrange
+        let summary = "<p>текст <em>раз</em> <em>два</em></p>";
+        let template = Index {
+            html_class: "welcome",
+            title: "egoroff.spb.ru",
+            keywords: "web, blog",
+            meta_description: "Блог о программировании",
+            posts: (1..=5)
+                .map(|id| SmallPost {
+                    id,
+                    title: format!("Запись {id}"),
+                    short_text: summary.to_owned(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        };
+
+        // Act
+        let html = template.render()?;
+
+        // Assert
+        assert_eq!(html.matches(summary).count(), 5);
+        assert!(html.contains("egoroff.spb.ru <small>"));
+        assert!(!html.contains("\n\n"));
+        assert!(!html.contains("\n  "));
+        Ok(())
+    }
+
+    #[test]
+    fn blog_post_preserves_content_and_tag_spacing() -> anyhow::Result<()> {
+        // Arrange
+        let content = "<pre><code>fn main() {\n\n    run();\n}</code></pre>";
+        let post = Post {
+            tags: vec!["Rust".to_owned(), "Web".to_owned()],
+            ..Default::default()
+        };
+        let template = BlogPost {
+            html_class: "blog",
+            title: "Rust",
+            title_path: "Blog",
+            keywords: "",
+            meta_description: "",
+            main_post: &post,
+            content,
+            year: 2026,
+        };
+
+        // Act
+        let html = template.render()?;
+
+        // Assert
+        assert!(html.contains(content));
+        assert!(html.contains(">Rust</a> <a "));
+        assert!(html.contains("<title>Rust | Blog</title>"));
+        Ok(())
+    }
 
     #[test]
     fn html_response_allows_local_fonts_and_styles() -> anyhow::Result<()> {

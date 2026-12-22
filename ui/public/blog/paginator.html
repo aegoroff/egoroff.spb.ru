@@ -8,11 +8,11 @@
         <li class="page-item disabled"><span class="page-link">&larr; новее</span></li>
         {%- endif %}
 
-        {% for page in poster.pages.iter().copied() %}
+        {%- for page in poster.pages.iter().copied() %}
         <li class="page-item{% if page == poster.page %} active{% endif %}">
             <a href="{{ request.page_url(*page) }}" class="page-link" data-blog-link{% if page == poster.page %} aria-current="page"{% endif %}>{{ page }}</a>
         </li>
-        {% endfor %}
+        {%- endfor %}
 
         {%- if poster.has_next %}
         <li class="page-item"><a href="{{ request.page_url(*poster.next_page) }}" class="page-link" data-blog-link>старее &rarr;</a></li>
