@@ -1648,7 +1648,7 @@
         "spec": {
           "id": 15,
           "title": "Статьи блога · задержка по этапам",
-          "description": "Среднее за каждый интервал графика. GET и HEAD /blog/{path} по экземплярам с учётом фильтра Endpoint. queue — ожидание блокирующего пула и мьютекса SQLite, lookup — чтение из SQLite, включая поиск перенаправления, render — подготовка статьи, включая кэш и типографику. Число замеров этапов и HTTP может различаться, например при перенаправлении или некорректном запросе. render измеряется для найденных статей. HTTP включает middleware и шаблон страницы и показывается для экземпляров с замерами этапов в том же интервале.",
+          "description": "Среднее за каждый интервал графика. GET и HEAD /blog/{path} по сайту с учётом фильтра Endpoint. Среднее взвешено по числу замеров. Ожидание — блокирующий пул и мьютекс SQLite. Чтение SQLite включает поиск перенаправления, подготовка статьи — кэш и типографику. Весь запрос также включает middleware и шаблон страницы. Время всего запроса учитывается для подов с замерами этапов в этом окне. Число замеров может различаться, например при перенаправлении. Max в легенде — наибольшее из средних за интервалы графика.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1665,8 +1665,8 @@
                         "name": "${DS_PROMETHEUS}"
                       },
                       "spec": {
-                        "expr": "(\nsum by (instance, phase) (\n  increase(egoroff_blog_article_duration_seconds_sum{job=\"$job\",phase=~\"queue|lookup|render\"}[$__interval] anchored)\n  or label_replace(\n    (first_over_time(egoroff_blog_article_duration_seconds_sum{job=\"$job\",phase=~\"queue|lookup|render\"}[$__interval]) unless egoroff_blog_article_duration_seconds_sum{job=\"$job\",phase=~\"queue|lookup|render\"} offset $__interval)\n    unless on (job, instance) (up{job=\"$job\"} offset $__interval == 0),\n    \"initial\", \"1\", \"\", \"\"\n  )\n)\n/\n(sum by (instance, phase) (\n  increase(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__interval] anchored)\n  or label_replace(\n    (first_over_time(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__interval]) unless egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"} offset $__interval)\n    unless on (job, instance) (up{job=\"$job\"} offset $__interval == 0),\n    \"initial\", \"1\", \"\", \"\"\n  )\n) > 0)\n)\nand on (instance) present_over_time(axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__interval])\nor label_replace(\nsum by (instance) (\n  increase(axum_http_requests_duration_seconds_sum{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__interval] anchored)\n  or label_replace(\n    (first_over_time(axum_http_requests_duration_seconds_sum{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__interval]) unless axum_http_requests_duration_seconds_sum{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"} offset $__interval)\n    unless on (job, instance) (up{job=\"$job\"} offset $__interval == 0),\n    \"initial\", \"1\", \"\", \"\"\n  )\n)\n/\n(sum by (instance) (\n  increase(axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__interval] anchored)\n  or label_replace(\n    (first_over_time(axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__interval]) unless axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"} offset $__interval)\n    unless on (job, instance) (up{job=\"$job\"} offset $__interval == 0),\n    \"initial\", \"1\", \"\", \"\"\n  )\n) > 0),\n  \"phase\", \"HTTP\", \"\", \"\"\n)\nand on (instance) (\n  sum by (instance) (\n    increase(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__interval] anchored)\n    or label_replace(\n      (first_over_time(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__interval]) unless egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"} offset $__interval)\n      unless on (job, instance) (up{job=\"$job\"} offset $__interval == 0),\n      \"initial\", \"1\", \"\", \"\"\n    )\n  ) > 0\n)",
-                        "legendFormat": "{{phase}} · {{instance}}",
+                        "expr": "(\n  sum by (phase) (\n    (\n      increase(egoroff_blog_article_duration_seconds_sum{job=\"$job\",phase=~\"queue|lookup|render\"}[$__interval] anchored)\n      or label_replace(\n        (first_over_time(egoroff_blog_article_duration_seconds_sum{job=\"$job\",phase=~\"queue|lookup|render\"}[$__interval]) unless egoroff_blog_article_duration_seconds_sum{job=\"$job\",phase=~\"queue|lookup|render\"} offset $__interval)\n        unless on (job, instance) (up{job=\"$job\"} offset $__interval == 0),\n        \"initial\", \"1\", \"\", \"\"\n      )\n    )\n    and on (instance) present_over_time(axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__interval])\n  )\n  or label_replace(\n    sum (\n      (\n        increase(axum_http_requests_duration_seconds_sum{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__interval] anchored)\n        or label_replace(\n          (first_over_time(axum_http_requests_duration_seconds_sum{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__interval]) unless axum_http_requests_duration_seconds_sum{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"} offset $__interval)\n          unless on (job, instance) (up{job=\"$job\"} offset $__interval == 0),\n          \"initial\", \"1\", \"\", \"\"\n        )\n      )\n      and on (instance) (sum by (instance) (\n        increase(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__interval] anchored)\n        or label_replace(\n          (first_over_time(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__interval]) unless egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"} offset $__interval)\n          unless on (job, instance) (up{job=\"$job\"} offset $__interval == 0),\n          \"initial\", \"1\", \"\", \"\"\n        )\n      ) > 0)\n    ),\n    \"phase\", \"HTTP\", \"\", \"\"\n  )\n)\n/\n((\n  sum by (phase) (\n    (\n      increase(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__interval] anchored)\n      or label_replace(\n        (first_over_time(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__interval]) unless egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"} offset $__interval)\n        unless on (job, instance) (up{job=\"$job\"} offset $__interval == 0),\n        \"initial\", \"1\", \"\", \"\"\n      )\n    )\n    and on (instance) present_over_time(axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__interval])\n  )\n  or label_replace(\n    sum (\n      (\n        increase(axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__interval] anchored)\n        or label_replace(\n          (first_over_time(axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__interval]) unless axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"} offset $__interval)\n          unless on (job, instance) (up{job=\"$job\"} offset $__interval == 0),\n          \"initial\", \"1\", \"\", \"\"\n        )\n      )\n      and on (instance) (sum by (instance) (\n        increase(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__interval] anchored)\n        or label_replace(\n          (first_over_time(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__interval]) unless egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"} offset $__interval)\n          unless on (job, instance) (up{job=\"$job\"} offset $__interval == 0),\n          \"initial\", \"1\", \"\", \"\"\n        )\n      ) > 0)\n    ),\n    \"phase\", \"HTTP\", \"\", \"\"\n  )\n) > 0)",
+                        "legendFormat": "{{phase}}",
                         "range": true,
                         "instant": false
                       }
@@ -1757,7 +1757,84 @@
                     }
                   }
                 },
-                "overrides": []
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "HTTP"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Весь запрос"
+                      },
+                      {
+                        "id": "color",
+                        "value": {
+                          "mode": "fixed",
+                          "fixedColor": "blue"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "queue"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Ожидание"
+                      },
+                      {
+                        "id": "color",
+                        "value": {
+                          "mode": "fixed",
+                          "fixedColor": "purple"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "lookup"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Чтение SQLite"
+                      },
+                      {
+                        "id": "color",
+                        "value": {
+                          "mode": "fixed",
+                          "fixedColor": "orange"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "render"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Подготовка статьи"
+                      },
+                      {
+                        "id": "color",
+                        "value": {
+                          "mode": "fixed",
+                          "fixedColor": "green"
+                        }
+                      }
+                    ]
+                  }
+                ]
               }
             }
           }
@@ -1768,7 +1845,7 @@
         "spec": {
           "id": 16,
           "title": "Статьи блога · этапы за период",
-          "description": "Среднее по всем замерам за выбранный период. GET и HEAD /blog/{path} по экземплярам с учётом фильтра Endpoint. queue — ожидание блокирующего пула и мьютекса SQLite, lookup — чтение из SQLite, включая поиск перенаправления, render — подготовка статьи, включая кэш и типографику. Число замеров этапов и HTTP может различаться, например при перенаправлении или некорректном запросе. render измеряется для найденных статей. HTTP включает middleware и шаблон страницы и показывается для экземпляров с замерами этапов в том же интервале.",
+          "description": "Среднее и число замеров за выбранный период. GET и HEAD /blog/{path} по сайту с учётом фильтра Endpoint. Среднее взвешено по числу замеров. Ожидание — блокирующий пул и мьютекс SQLite. Чтение SQLite включает поиск перенаправления, подготовка статьи — кэш и типографику. Весь запрос также включает middleware и шаблон страницы. Время всего запроса учитывается для подов с замерами этапов в этом окне. Число замеров может различаться, например при перенаправлении.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -1785,8 +1862,8 @@
                         "name": "${DS_PROMETHEUS}"
                       },
                       "spec": {
-                        "expr": "(\nsum by (instance, phase) (\n  increase(egoroff_blog_article_duration_seconds_sum{job=\"$job\",phase=~\"queue|lookup|render\"}[$__range] anchored)\n  or label_replace(\n    (first_over_time(egoroff_blog_article_duration_seconds_sum{job=\"$job\",phase=~\"queue|lookup|render\"}[$__range]) unless egoroff_blog_article_duration_seconds_sum{job=\"$job\",phase=~\"queue|lookup|render\"} offset $__range)\n    unless on (job, instance) (up{job=\"$job\"} offset $__range == 0),\n    \"initial\", \"1\", \"\", \"\"\n  )\n)\n/\n(sum by (instance, phase) (\n  increase(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__range] anchored)\n  or label_replace(\n    (first_over_time(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__range]) unless egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"} offset $__range)\n    unless on (job, instance) (up{job=\"$job\"} offset $__range == 0),\n    \"initial\", \"1\", \"\", \"\"\n  )\n) > 0)\n)\nand on (instance) present_over_time(axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__range])\nor label_replace(\nsum by (instance) (\n  increase(axum_http_requests_duration_seconds_sum{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__range] anchored)\n  or label_replace(\n    (first_over_time(axum_http_requests_duration_seconds_sum{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__range]) unless axum_http_requests_duration_seconds_sum{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"} offset $__range)\n    unless on (job, instance) (up{job=\"$job\"} offset $__range == 0),\n    \"initial\", \"1\", \"\", \"\"\n  )\n)\n/\n(sum by (instance) (\n  increase(axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__range] anchored)\n  or label_replace(\n    (first_over_time(axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__range]) unless axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"} offset $__range)\n    unless on (job, instance) (up{job=\"$job\"} offset $__range == 0),\n    \"initial\", \"1\", \"\", \"\"\n  )\n) > 0),\n  \"phase\", \"HTTP\", \"\", \"\"\n)\nand on (instance) (\n  sum by (instance) (\n    increase(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__range] anchored)\n    or label_replace(\n      (first_over_time(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__range]) unless egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"} offset $__range)\n      unless on (job, instance) (up{job=\"$job\"} offset $__range == 0),\n      \"initial\", \"1\", \"\", \"\"\n    )\n  ) > 0\n)",
-                        "legendFormat": "{{phase}} · {{instance}}",
+                        "expr": "label_replace(\n  (\n    sum by (phase) (\n      (\n        increase(egoroff_blog_article_duration_seconds_sum{job=\"$job\",phase=~\"queue|lookup|render\"}[$__range] anchored)\n        or label_replace(\n          (first_over_time(egoroff_blog_article_duration_seconds_sum{job=\"$job\",phase=~\"queue|lookup|render\"}[$__range]) unless egoroff_blog_article_duration_seconds_sum{job=\"$job\",phase=~\"queue|lookup|render\"} offset $__range)\n          unless on (job, instance) (up{job=\"$job\"} offset $__range == 0),\n          \"initial\", \"1\", \"\", \"\"\n        )\n      )\n      and on (instance) present_over_time(axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__range])\n    )\n    or label_replace(\n      sum (\n        (\n          increase(axum_http_requests_duration_seconds_sum{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__range] anchored)\n          or label_replace(\n            (first_over_time(axum_http_requests_duration_seconds_sum{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__range]) unless axum_http_requests_duration_seconds_sum{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"} offset $__range)\n            unless on (job, instance) (up{job=\"$job\"} offset $__range == 0),\n            \"initial\", \"1\", \"\", \"\"\n          )\n        )\n        and on (instance) (sum by (instance) (\n          increase(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__range] anchored)\n          or label_replace(\n            (first_over_time(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__range]) unless egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"} offset $__range)\n            unless on (job, instance) (up{job=\"$job\"} offset $__range == 0),\n            \"initial\", \"1\", \"\", \"\"\n          )\n        ) > 0)\n      ),\n      \"phase\", \"HTTP\", \"\", \"\"\n    )\n  )\n  /\n  ((\n    sum by (phase) (\n      (\n        increase(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__range] anchored)\n        or label_replace(\n          (first_over_time(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__range]) unless egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"} offset $__range)\n          unless on (job, instance) (up{job=\"$job\"} offset $__range == 0),\n          \"initial\", \"1\", \"\", \"\"\n        )\n      )\n      and on (instance) present_over_time(axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__range])\n    )\n    or label_replace(\n      sum (\n        (\n          increase(axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__range] anchored)\n          or label_replace(\n            (first_over_time(axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__range]) unless axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"} offset $__range)\n            unless on (job, instance) (up{job=\"$job\"} offset $__range == 0),\n            \"initial\", \"1\", \"\", \"\"\n          )\n        )\n        and on (instance) (sum by (instance) (\n          increase(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__range] anchored)\n          or label_replace(\n            (first_over_time(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__range]) unless egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"} offset $__range)\n            unless on (job, instance) (up{job=\"$job\"} offset $__range == 0),\n            \"initial\", \"1\", \"\", \"\"\n          )\n        ) > 0)\n      ),\n      \"phase\", \"HTTP\", \"\", \"\"\n    )\n  ) > 0),\n  \"statistic\", \"Среднее\", \"\", \"\"\n)\nor label_replace(\n  (\n    sum by (phase) (\n      (\n        increase(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__range] anchored)\n        or label_replace(\n          (first_over_time(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__range]) unless egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"} offset $__range)\n          unless on (job, instance) (up{job=\"$job\"} offset $__range == 0),\n          \"initial\", \"1\", \"\", \"\"\n        )\n      )\n      and on (instance) present_over_time(axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__range])\n    )\n    or label_replace(\n      sum (\n        (\n          increase(axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__range] anchored)\n          or label_replace(\n            (first_over_time(axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__range]) unless axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"} offset $__range)\n            unless on (job, instance) (up{job=\"$job\"} offset $__range == 0),\n            \"initial\", \"1\", \"\", \"\"\n          )\n        )\n        and on (instance) (sum by (instance) (\n          increase(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__range] anchored)\n          or label_replace(\n            (first_over_time(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__range]) unless egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"} offset $__range)\n            unless on (job, instance) (up{job=\"$job\"} offset $__range == 0),\n            \"initial\", \"1\", \"\", \"\"\n          )\n        ) > 0)\n      ),\n      \"phase\", \"HTTP\", \"\", \"\"\n    )\n  ) > 0,\n  \"statistic\", \"Замеры\", \"\", \"\"\n)",
+                        "legendFormat": "",
                         "instant": true,
                         "range": false,
                         "format": "table"
@@ -1800,21 +1877,28 @@
               "transformations": [
                 {
                   "kind": "Transformation",
+                  "group": "groupingToMatrix",
+                  "spec": {
+                    "options": {
+                      "columnField": "statistic",
+                      "rowField": "phase",
+                      "valueField": "Value",
+                      "emptyValue": "null"
+                    }
+                  }
+                },
+                {
+                  "kind": "Transformation",
                   "group": "organize",
                   "spec": {
                     "options": {
-                      "excludeByName": {
-                        "Time": true
-                      },
                       "indexByName": {
-                        "instance": 0,
-                        "phase": 1,
-                        "Value": 2
+                        "phase\\statistic": 0,
+                        "Среднее": 1,
+                        "Замеры": 2
                       },
                       "renameByName": {
-                        "instance": "Экземпляр",
-                        "phase": "Этап",
-                        "Value": "Среднее"
+                        "phase\\statistic": "Этап"
                       }
                     }
                   }
@@ -1832,10 +1916,6 @@
                 "cellHeight": "sm",
                 "showHeader": true,
                 "sortBy": [
-                  {
-                    "desc": false,
-                    "displayName": "Экземпляр"
-                  },
                   {
                     "desc": false,
                     "displayName": "Этап"
@@ -1869,28 +1949,48 @@
                   {
                     "matcher": {
                       "id": "byName",
-                      "options": "Экземпляр"
-                    },
-                    "properties": [
-                      {
-                        "id": "custom.width",
-                        "value": 245
-                      },
-                      {
-                        "id": "custom.tooltip.field",
-                        "value": "Экземпляр"
-                      }
-                    ]
-                  },
-                  {
-                    "matcher": {
-                      "id": "byName",
                       "options": "Этап"
                     },
                     "properties": [
                       {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "type": "color-text"
+                        }
+                      },
+                      {
+                        "id": "mappings",
+                        "value": [
+                          {
+                            "type": "value",
+                            "options": {
+                              "HTTP": {
+                                "text": "Весь запрос",
+                                "color": "blue",
+                                "index": 0
+                              },
+                              "queue": {
+                                "text": "Ожидание",
+                                "color": "purple",
+                                "index": 1
+                              },
+                              "lookup": {
+                                "text": "Чтение SQLite",
+                                "color": "orange",
+                                "index": 2
+                              },
+                              "render": {
+                                "text": "Подготовка статьи",
+                                "color": "green",
+                                "index": 3
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      {
                         "id": "custom.width",
-                        "value": 100
+                        "value": 170
                       }
                     ]
                   },
@@ -1914,6 +2014,34 @@
                           "mode": "gradient",
                           "type": "gauge"
                         }
+                      },
+                      {
+                        "id": "fieldMinMax",
+                        "value": true
+                      },
+                      {
+                        "id": "min",
+                        "value": 0
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Замеры"
+                    },
+                    "properties": [
+                      {
+                        "id": "unit",
+                        "value": "none"
+                      },
+                      {
+                        "id": "decimals",
+                        "value": 0
+                      },
+                      {
+                        "id": "custom.width",
+                        "value": 105
                       }
                     ]
                   }

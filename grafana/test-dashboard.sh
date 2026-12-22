@@ -210,20 +210,20 @@ tests:
         eval_time: 5m
         exp_samples: [{labels: '{}', value: 0.01}]
 
-  - name: First and subsequent article samples from newly scraped instances
+  - name: Weighted article means and exact counts across a rolling replacement
     input_series:
       - series: 'up{job="blog",instance="a"}'
-        values: '_ _ 1+0x18'
+        values: '_ _ 1+0x2 stale'
       - series: 'up{job="blog",instance="b"}'
         values: '_ _ 1+0x18'
       - series: 'egoroff_blog_article_duration_seconds_count{job="blog",instance="a",phase="queue"}'
-        values: '_ _ 1+0x18'
+        values: '_ _ 1+0x2 stale'
       - series: 'egoroff_blog_article_duration_seconds_sum{job="blog",instance="a",phase="queue"}'
-        values: '_ _ 0.125+0x18'
+        values: '_ _ 0.125+0x2 stale'
       - series: 'axum_http_requests_duration_seconds_count{job="blog",instance="a",method="GET",endpoint="/blog/{path}"}'
-        values: '_ _ 1+0x18'
+        values: '_ _ 1+0x2 stale'
       - series: 'axum_http_requests_duration_seconds_sum{job="blog",instance="a",method="GET",endpoint="/blog/{path}"}'
-        values: '_ _ 0.625+0x18'
+        values: '_ _ 0.625+0x2 stale'
       - series: 'egoroff_blog_article_duration_seconds_count{job="blog",instance="b",phase="queue"}'
         values: '_ _ 1 1 2+0x16'
       - series: 'egoroff_blog_article_duration_seconds_sum{job="blog",instance="b",phase="queue"}'
@@ -263,22 +263,34 @@ tests:
     promql_expr_test:
       - expr: $(panel_query 15)
         eval_time: 1m
-        exp_samples: &article_means
-          - labels: '{instance="a",phase="HTTP"}'
-            value: 0.625
-          - labels: '{instance="a",phase="queue"}'
-            value: 0.125
-          - labels: '{instance="b",phase="HTTP"}'
-            value: 1.125
-          - labels: '{instance="b",phase="lookup"}'
+        exp_samples:
+          - labels: '{phase="HTTP"}'
             value: 1
-          - labels: '{instance="b",phase="queue"}'
-            value: 0.375
-          - labels: '{instance="b",phase="render"}'
+          - labels: '{phase="lookup"}'
+            value: 1
+          - labels: '{phase="queue"}'
+            value: 0.2916666666666667
+          - labels: '{phase="render"}'
             value: 0.25
       - expr: $(panel_query 16)
         eval_time: 5m
-        exp_samples: *article_means
+        exp_samples:
+          - labels: '{phase="HTTP",statistic="Среднее"}'
+            value: 1
+          - labels: '{phase="HTTP",statistic="Замеры"}'
+            value: 4
+          - labels: '{phase="lookup",statistic="Среднее"}'
+            value: 1
+          - labels: '{phase="lookup",statistic="Замеры"}'
+            value: 2
+          - labels: '{phase="queue",statistic="Среднее"}'
+            value: 0.2916666666666667
+          - labels: '{phase="queue",statistic="Замеры"}'
+            value: 3
+          - labels: '{phase="render",statistic="Среднее"}'
+            value: 0.25
+          - labels: '{phase="render",statistic="Замеры"}'
+            value: 1
       - expr: $(panel_query 15)
         eval_time: 2m
         exp_samples: []
@@ -312,8 +324,12 @@ tests:
       - expr: $(panel_query 16)
         eval_time: 5m
         exp_samples:
-          - labels: '{instance="a",phase="HTTP"}'
+          - labels: '{phase="HTTP",statistic="Среднее"}'
             value: 1
-          - labels: '{instance="a",phase="queue"}'
+          - labels: '{phase="HTTP",statistic="Замеры"}'
+            value: 3
+          - labels: '{phase="queue",statistic="Среднее"}'
             value: 0.5
+          - labels: '{phase="queue",statistic="Замеры"}'
+            value: 3
 YAML
