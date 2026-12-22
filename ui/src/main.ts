@@ -45,7 +45,6 @@ import SocialButtons from "@/components/SocialButtons.vue";
 import { createAdminRouter } from "@/router";
 import DownloadsList from "@/components/DownloadsList.vue";
 
-import "highlight.js/lib/common";
 import CodeHighlighter from "@/components/CodeHighlighter.vue";
 
 library.add(
@@ -108,7 +107,6 @@ const userProfile = document.getElementById("userProfile");
 if (userProfile) {
   const vueApp = createApp(ProfileView);
   vueApp.component("font-awesome-icon", FontAwesomeIcon as Component);
-  vueApp.component("AppIcon", AppIcon);
   vueApp.mount(userProfile);
 }
 
@@ -126,12 +124,12 @@ function decoratePageContent(root: ParentNode, exclude?: HTMLElement): () => voi
     apps.push(vueApp);
   });
 
-  select("span.date[data-label]").forEach((x) => {
-    const label = x.getAttribute("data-label");
+  select("span.date[data-format]").forEach((x) => {
+    const format = x.getAttribute("data-format");
     const text = x.textContent?.trim() ?? "";
     const vueApp = createApp(DateFormatter, {
       date: text,
-      formatStr: label || "LL",
+      format: format === "relative" || format === "short" ? format : "long",
     });
     vueApp.mount(x);
     apps.push(vueApp);

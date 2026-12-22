@@ -1,4 +1,4 @@
-import { SearchQuery } from '@/services/SearchService'
+import type { SearchQuery } from './models/search'
 import type { Query } from './models/blog'
 
 const RU = 'ru-RU'
@@ -36,12 +36,12 @@ export function closeModalById(id: string): void {
   dismissBtn?.click()
 }
 
-export function formatLongDate(date: Date | string): string {
-  return new Date(date).toLocaleDateString(RU, {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  })
+export type DateFormat = 'short' | 'long' | 'relative'
+
+export function formatDate(date: Date | string, format: DateFormat): string {
+  return format === 'relative'
+    ? formatFromNow(date)
+    : new Date(date).toLocaleDateString(RU, { dateStyle: format })
 }
 
 export function formatMonthName(month: number): string {
@@ -51,7 +51,7 @@ export function formatMonthName(month: number): string {
   return name.charAt(0).toUpperCase() + name.slice(1)
 }
 
-export function formatFromNow(date: Date | string): string {
+function formatFromNow(date: Date | string): string {
   const rtf = new Intl.RelativeTimeFormat('ru', { numeric: 'auto' })
   const delta = (new Date(date).getTime() - Date.now()) / 1000
   const divisions: [Intl.RelativeTimeFormatUnit, number][] = [

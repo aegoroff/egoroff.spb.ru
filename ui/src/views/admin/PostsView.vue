@@ -44,7 +44,7 @@
           <tr v-for="item in posts" :key="item.id">
             <td>{{ item.id }}</td>
             <td>
-              <DateFormatter :date="item.Created" format-str="L"></DateFormatter>
+              <DateFormatter :date="item.Created" format="short" />
             </td>
             <td>
               <a href="#" data-bs-toggle="modal" data-bs-target="#edit-post" @click="onSelect(item)">
@@ -135,7 +135,7 @@ const onSelect = (p: EditablePost): void => {
 </script>
 
 <style scoped lang="scss">
-.shortDate {
+.post-date {
   font-weight: normal;
   color: black;
 }

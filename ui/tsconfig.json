@@ -6,8 +6,6 @@
     "jsx": "preserve",
     "importHelpers": true,
     "moduleResolution": "bundler",
-    "experimentalDecorators": true,
-    "emitDecoratorMetadata": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
@@ -27,11 +25,11 @@
     "lib": [
       "esnext",
       "dom",
-      "dom.iterable",
-      "scripthost"
+      "dom.iterable"
     ]
   },
   "include": [
+    "scripts/**/*.ts",
     "src/**/*.ts",
     "src/**/*.vue",
     "src/**/*.d.ts"

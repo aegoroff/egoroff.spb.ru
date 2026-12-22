@@ -13,7 +13,7 @@
         </div>
         <div class="col">
           <button class="btn btn-primary" type="submit">
-            <i class="fas fa-search"></i> Искать
+            <FontAwesomeIcon icon="search" /> Искать
           </button>
         </div>
       </div>
@@ -25,7 +25,7 @@
           <span>{{ searchResult.searchInformation.formattedTotalResults }}</span>
           <span> (<span>{{ searchResult.searchInformation.formattedSearchTime }}</span> сек.)</span>
         </div>
-        <SearchResulter :items="searchResult.items"/>
+        <SearchResulter :items="searchResult.items ?? []"/>
         <nav v-if="pages > 1 || page > 1">
           <ul class="pagination">
             <li class="page-item" :class="{ disabled: page === 1 }">
@@ -46,7 +46,9 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick } from 'vue'
-import SearchService, { GoogleSearch, SearchQuery } from '@/services/SearchService'
+import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
+import type { GoogleSearch } from '@/models/search'
+import SearchService from '@/services/SearchService'
 import SearchResulter from '@/components/SearchResulter.vue'
 import { removeHash } from '@/util'
 import { useProgress } from '@marcoschulte/vue3-progress'
@@ -87,13 +89,14 @@ const search = async (): Promise<void> => {
     }
   }
 
-  const q = new SearchQuery()
-  q.q = localQuery.value
-  q.start = (page.value - 1) * ItemsPerPage + 1
+  const query = {
+    q: localQuery.value,
+    start: (page.value - 1) * ItemsPerPage + 1
+  }
 
   const service = new SearchService()
   try {
-    const result = await useProgress().attach(service.search(q))
+    const result = await useProgress().attach(service.search(query))
     searchResult.value = result
 
     const totalResults = parseInt(result.searchInformation.totalResults, 10)

@@ -7,7 +7,7 @@ Personal website/blog with IndieAuth/Micropub support.
 - **Backend**: Rust (workspace with 3 crates: egoroff, kernel, server)
 - **Frontend**: Vue 3 + TypeScript + Bootstrap 5
 - **Database**: SQLite
-- **Build**: Cargo (Rust), Vue CLI (TypeScript)
+- **Build**: Cargo (Rust), Vite (Vue and TypeScript)
 
 ## Architecture
 
@@ -73,7 +73,7 @@ ui/               # Vue 3 frontend
 - UI strings and route names may be in Russian; code comments must be in English only
 
 ### Frontend layout
-- Run `bun install` before first `bun run serve` or `bun run build`
+- Run `bun install` before the first frontend build and after dependency changes
 - **Admin SPA**: Vue components under `ui/src/views/admin/` and `ui/src/components/admin/`
 - **Public site**: mostly server templates + static HTML shells in `ui/public/` (not Vue SFCs)
 - **API layer**: `ui/src/services/ApiService.ts` — keep in sync with `server` handlers
@@ -95,16 +95,17 @@ cargo run -- server  # Start web server
 ```bash
 cd ui
 bun install          # First-time / after dependency changes
-bun run serve        # Development server (admin)
 bun run build        # Production build
 bun run devbuild     # Development build
+bun run typecheck    # TypeScript and Vue type checks
+bun test             # Frontend tests
 bun run lint         # ESLint check
 ```
 
 ## Important Notes
 - Workspace uses resolver = "3" (Cargo 2024 edition)
 - Release profile: LTO enabled, strip symbols, panic=abort
-- Frontend uses esbuild-loader for optimization
+- Vite writes assets and templates to `static/dist/`. Rebuild the Rust server after frontend changes.
 - Frontend uses bun as package manager
 - `ui/eslint.config.cjs` must keep the `.cjs` extension: the package is
   `"type": "module"` so Vite can use its native config loader, while the flat

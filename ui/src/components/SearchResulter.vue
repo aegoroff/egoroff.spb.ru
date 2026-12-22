@@ -1,6 +1,6 @@
 <template>
   <dl>
-    <div v-for="item in items" :key="item.cacheId">
+    <div v-for="item in items" :key="item.link">
       <dt>
         <a :href="item.link" v-html="item.htmlTitle"></a><br/>
         <span class="text-muted small" v-html="item.htmlFormattedUrl"></span>
@@ -11,7 +11,7 @@
 </template>
 
 <script setup lang="ts">
-import { SearchResult } from '@/services/SearchService'
+import type { SearchResult } from '@/models/search'
 
 defineProps<{
   items: SearchResult[]

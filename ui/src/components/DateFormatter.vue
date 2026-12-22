@@ -1,21 +1,16 @@
 <template>
-  <span itemprop="datePublished" :class="cssClass">{{ formatted }}</span>
+  <span itemprop="datePublished" :class="{ 'post-date': format !== 'relative' }">{{ formatted }}</span>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { formatFromNow, formatLongDate } from '@/util'
+import { formatDate } from '@/util'
+import type { DateFormat } from '@/util'
 
 const props = defineProps<{
   date: string
-  formatStr: string
+  format: DateFormat
 }>()
 
-const fromNow = computed(() => props.formatStr === 'from-now')
-
-const formatted = computed(() =>
-  fromNow.value ? formatFromNow(props.date) : formatLongDate(props.date)
-)
-
-const cssClass = computed(() => (fromNow.value ? 'date-from-now' : 'shortDate'))
+const formatted = computed(() => formatDate(props.date, props.format))
 </script>

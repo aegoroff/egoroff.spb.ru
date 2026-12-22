@@ -1,0 +1,43 @@
+import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { injectAssets } from './inject-askama-assets'
+
+const template = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8')
+const entry = { file: 'js/main-123.js', isEntry: true }
+
+describe('injectAssets', () => {
+  test('injects each stylesheet into the head and only the entry script into the body', () => {
+    const manifest = {
+      main: { ...entry, css: ['css/main.css'] },
+      styles: { file: 'css/main.css' },
+      lazy: { file: 'js/lazy.js', css: ['css/lazy.css'] },
+    }
+
+    const html = injectAssets(template, manifest)
+
+    const [head, body] = html.split('</head>')
+    expect(head.match(/href="\/css\/main.css"/g)).toHaveLength(1)
+    expect(head).toContain('href="/css/lazy.css"')
+    expect(body).toContain('<script type="module" src="/js/main-123.js"></script>')
+    expect(html.match(/<script /g)).toHaveLength(1)
+    expect(html).not.toContain('will be auto injected')
+  })
+
+  test('supports a build without CSS', () => {
+    const html = injectAssets(template, { main: entry })
+
+    expect(html).not.toContain('href="/css/')
+    expect(html).not.toContain('will be auto injected')
+  })
+
+  test('rejects a missing entry', () => {
+    expect(() => injectAssets(template, {})).toThrow('entry chunk')
+  })
+
+  test('rejects missing or duplicate markers', () => {
+    const manifest = { main: entry }
+
+    expect(() => injectAssets('<html></html>', manifest)).toThrow('exactly one')
+    expect(() => injectAssets(template + template, manifest)).toThrow('exactly one')
+  })
+})

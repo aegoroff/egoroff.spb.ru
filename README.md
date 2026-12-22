@@ -47,12 +47,13 @@ The project consists of several components:
 - **Bootstrap 5** for styling
 - **FontAwesome** for icons
 - **Axios** for HTTP requests
-- **Vue Router** for navigation
+- **Vue Router** for admin navigation
+- **Vite** for bundling and generating the asset manifest
 
 ### DevOps
 - **Docker** for containerization
 - **Python** build scripts for documentation processing
-- **Bun** for frontend build process
+- **Bun** for frontend dependencies, scripts and tests
 
 ## Prerequisites
 
@@ -74,15 +75,16 @@ Production assets are embedded into the Rust binary via `rust-embed`, so **build
    bun run build        # production → ../static/dist/
    ```
 
-   For faster iteration during admin UI work:
+   For a faster development build with source maps, use
    ```bash
    bun run devbuild     # development build → ../static/dist/
-   bun run serve        # Vue dev server (admin SPA only)
    ```
+
+   Both builds generate Askama templates with the CSS and JavaScript paths from the Vite manifest. Rebuild and restart the Rust server to see changes to public pages and the admin UI.
 
 2. **Build the backend:**
    ```bash
-   cd egoroff
+   cd ../egoroff
    cargo build          # debug
    cargo build --release  # production
    ```
@@ -186,7 +188,8 @@ egoroff.spb.ru/
 - `bun install` — install dependencies
 - `bun run build` — production build to `static/dist/`
 - `bun run devbuild` — development build to `static/dist/`
-- `bun run serve` — admin SPA dev server
+- `bun run typecheck` — check TypeScript and Vue components
+- `bun test` — run frontend tests
 - `bun run lint` — ESLint check
 
 ### Code Quality

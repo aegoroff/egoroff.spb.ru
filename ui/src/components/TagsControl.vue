@@ -48,12 +48,7 @@ const tagClass = (ix: number): string => {
   padding: 20px;
   line-height: 1.6em;
 
-  span {
-    font-weight: bold;
-    font-style: italic;
-  }
-
-  a, span {
+  a {
     position: relative;
     top: 0;
     left: -10px;
@@ -65,51 +60,51 @@ const tagClass = (ix: number): string => {
     text-decoration: none;
   }
 
-  a.tagRank1, span.tagRank1 {
+  a.tagRank1 {
     font-size: 2.8em;
   }
 
-  a.tagRank2, span.tagRank2 {
+  a.tagRank2 {
     font-size: 2.6em;
     color: #222;
   }
 
-  a.tagRank3, span.tagRank3 {
+  a.tagRank3 {
     font-size: 2.4em;
     color: #333;
   }
 
-  a.tagRank4, span.tagRank4 {
+  a.tagRank4 {
     font-size: 2.2em;
     color: #444;
   }
 
-  a.tagRank5, span.tagRank5 {
+  a.tagRank5 {
     font-size: 2em;
     color: #555;
   }
 
-  a.tagRank6, span.tagRank6 {
+  a.tagRank6 {
     font-size: 1.8em;
     color: #666;
   }
 
-  a.tagRank7, span.tagRank7 {
+  a.tagRank7 {
     font-size: 1.6em;
     color: #777;
   }
 
-  a.tagRank8, span.tagRank8 {
+  a.tagRank8 {
     font-size: 1.4em;
     color: #888;
   }
 
-  a.tagRank9, span.tagRank9 {
+  a.tagRank9 {
     font-size: 1.2em;
     color: #999;
   }
 
-  a.tagRank10, span.tagRank10 {
+  a.tagRank10 {
     font-size: 1em;
     color: #AAA;
   }
