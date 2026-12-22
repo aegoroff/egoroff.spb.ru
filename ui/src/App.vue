@@ -1,9 +1,7 @@
 <template>
-  <div id="app">
-    <vue3-progress-bar></vue3-progress-bar>
-    <NavigationBar :navigation="navigation" :user="user"/>
-    <BreadcrumbsBar :breadcrumbs="breadcrumbs" :title="title"/>
-  </div>
+  <vue3-progress-bar></vue3-progress-bar>
+  <NavigationBar :navigation="navigation" :user="user"/>
+  <BreadcrumbsBar :breadcrumbs="breadcrumbs" :title="title"/>
 </template>
 
 <script setup lang="ts">

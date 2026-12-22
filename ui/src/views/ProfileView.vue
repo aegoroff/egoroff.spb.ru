@@ -1,5 +1,5 @@
 <template>
-  <div class="container" id="userProfile">
+  <div class="container">
     <div class="pb-2 mt-4 mb-2 border-bottom">
       <h1>
         <small class="float-end" title="Connected Accounts">

@@ -4,10 +4,9 @@
 # build UI
 FROM --platform=$BUILDPLATFORM oven/bun:1 AS node-build
 WORKDIR /app
-COPY ui/package.json .
+COPY ui/package.json ui/bun.lock ./
+RUN bun install --frozen-lockfile
 COPY ui/public/ ./public/
-RUN ls -lah ./public
-RUN bun install
 COPY ui/src/ ./src/
 COPY static/img/ /static/img/
 COPY static/map.json /static/
@@ -16,7 +15,6 @@ COPY ui/vite.config.ts ./
 COPY ui/build.html ./
 COPY ui/scripts/ ./scripts/
 COPY ui/tsconfig.json ./
-COPY ui/bun.lock ./
 RUN bun run build
 
 # Generate the documentation from the checked-in XML and XSL.
