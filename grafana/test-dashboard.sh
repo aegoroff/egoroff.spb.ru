@@ -11,6 +11,10 @@ jq -e '
     .data.spec.queryOptions.maxDataPoints == 360
     and all(.data.spec.queries[].spec.query.spec; .range == true and .instant == false))
   and ($panels["panel-12"].spec.vizConfig.spec.fieldConfig.defaults.custom.showPoints == "always")
+  and ($panels["panel-15"].spec.vizConfig.spec.fieldConfig.defaults.unit == "s")
+  and ($panels["panel-15"].spec.vizConfig.spec.options.legend.calcs == ["max"])
+  and all($panels["panel-16"].spec.data.spec.queries[].spec.query.spec;
+    .instant == true and .range == false and .format == "table")
   and any(.spec.variables[].spec; .name == "endpoint" and (.query.spec.query | contains("job=\"$job\"")))
 ' "$dashboard" > /dev/null
 
@@ -30,7 +34,9 @@ jq '{groups: [{name: "dashboard", rules: [to_entries[] |
 
 # Quote each expression as a YAML string, preserving the PromQL line breaks.
 panel_query() {
-  jq -ce --arg key "p${1}A" '.[$key]' <<< "$queries"
+  jq -ce --arg key "p${1}A" --arg endpoint "${2:-.*}" '
+    .[$key] | gsub("endpoint=~\"\\.\\*\""; "endpoint=~\"" + $endpoint + "\"")
+  ' <<< "$queries"
 }
 
 promtool test rules /dev/stdin <<YAML
@@ -203,4 +209,111 @@ tests:
       - expr: $(panel_query 4)
         eval_time: 5m
         exp_samples: [{labels: '{}', value: 0.01}]
+
+  - name: First and subsequent article samples from newly scraped instances
+    input_series:
+      - series: 'up{job="blog",instance="a"}'
+        values: '_ _ 1+0x18'
+      - series: 'up{job="blog",instance="b"}'
+        values: '_ _ 1+0x18'
+      - series: 'egoroff_blog_article_duration_seconds_count{job="blog",instance="a",phase="queue"}'
+        values: '_ _ 1+0x18'
+      - series: 'egoroff_blog_article_duration_seconds_sum{job="blog",instance="a",phase="queue"}'
+        values: '_ _ 0.125+0x18'
+      - series: 'axum_http_requests_duration_seconds_count{job="blog",instance="a",method="GET",endpoint="/blog/{path}"}'
+        values: '_ _ 1+0x18'
+      - series: 'axum_http_requests_duration_seconds_sum{job="blog",instance="a",method="GET",endpoint="/blog/{path}"}'
+        values: '_ _ 0.625+0x18'
+      - series: 'egoroff_blog_article_duration_seconds_count{job="blog",instance="b",phase="queue"}'
+        values: '_ _ 1 1 2+0x16'
+      - series: 'egoroff_blog_article_duration_seconds_sum{job="blog",instance="b",phase="queue"}'
+        values: '_ _ 0.25 0.25 0.75+0x16'
+      - series: 'egoroff_blog_article_duration_seconds_count{job="blog",instance="b",phase="lookup"}'
+        values: '_ _ 1 1 2+0x16'
+      - series: 'egoroff_blog_article_duration_seconds_sum{job="blog",instance="b",phase="lookup"}'
+        values: '_ _ 0.5 0.5 2+0x16'
+      - series: 'egoroff_blog_article_duration_seconds_count{job="blog",instance="b",phase="render"}'
+        values: '_ _ 1+0x18'
+      - series: 'egoroff_blog_article_duration_seconds_sum{job="blog",instance="b",phase="render"}'
+        values: '_ _ 0.25+0x18'
+      - series: 'axum_http_requests_duration_seconds_count{job="blog",instance="b",method="GET",endpoint="/blog/{path}"}'
+        values: '_ _ 1 1 2+0x16'
+      - series: 'axum_http_requests_duration_seconds_sum{job="blog",instance="b",method="GET",endpoint="/blog/{path}"}'
+        values: '_ _ 1 1 3+0x16'
+      - series: 'axum_http_requests_duration_seconds_count{job="blog",instance="b",method="HEAD",endpoint="/blog/{path}"}'
+        values: '_ _ _ _ 1+0x16'
+      - series: 'axum_http_requests_duration_seconds_sum{job="blog",instance="b",method="HEAD",endpoint="/blog/{path}"}'
+        values: '_ _ _ _ 0.375+0x16'
+      - series: 'axum_http_requests_duration_seconds_count{job="blog",instance="b",method="POST",endpoint="/blog/{path}"}'
+        values: '0+1x20'
+      - series: 'axum_http_requests_duration_seconds_sum{job="blog",instance="b",method="POST",endpoint="/blog/{path}"}'
+        values: '0+99x20'
+      - series: 'axum_http_requests_duration_seconds_count{job="blog",instance="legacy",method="GET",endpoint="/blog/{path}"}'
+        values: '0+1x20'
+      - series: 'axum_http_requests_duration_seconds_sum{job="blog",instance="legacy",method="GET",endpoint="/blog/{path}"}'
+        values: '0+5x20'
+      - series: 'egoroff_blog_article_duration_seconds_count{job="blog",instance="idle-phase",phase="queue"}'
+        values: '1+0x20'
+      - series: 'egoroff_blog_article_duration_seconds_sum{job="blog",instance="idle-phase",phase="queue"}'
+        values: '0.5+0x20'
+      - series: 'axum_http_requests_duration_seconds_count{job="blog",instance="idle-phase",method="GET",endpoint="/blog/{path}"}'
+        values: '0+1x20'
+      - series: 'axum_http_requests_duration_seconds_sum{job="blog",instance="idle-phase",method="GET",endpoint="/blog/{path}"}'
+        values: '0+5x20'
+    promql_expr_test:
+      - expr: $(panel_query 15)
+        eval_time: 1m
+        exp_samples: &article_means
+          - labels: '{instance="a",phase="HTTP"}'
+            value: 0.625
+          - labels: '{instance="a",phase="queue"}'
+            value: 0.125
+          - labels: '{instance="b",phase="HTTP"}'
+            value: 1.125
+          - labels: '{instance="b",phase="lookup"}'
+            value: 1
+          - labels: '{instance="b",phase="queue"}'
+            value: 0.375
+          - labels: '{instance="b",phase="render"}'
+            value: 0.25
+      - expr: $(panel_query 16)
+        eval_time: 5m
+        exp_samples: *article_means
+      - expr: $(panel_query 15)
+        eval_time: 2m
+        exp_samples: []
+      - expr: $(panel_query 16 /blog/)
+        eval_time: 5m
+        exp_samples: []
+
+  - name: Article counters reset and idle totals after a failed scrape are excluded
+    input_series:
+      - series: 'up{job="blog",instance="a"}'
+        values: '1+0x20'
+      - series: 'egoroff_blog_article_duration_seconds_count{job="blog",instance="a",phase="queue"}'
+        values: '7 8 9 1+0x17'
+      - series: 'egoroff_blog_article_duration_seconds_sum{job="blog",instance="a",phase="queue"}'
+        values: '3.5 4 4.5 0.5+0x17'
+      - series: 'axum_http_requests_duration_seconds_count{job="blog",instance="a",method="GET",endpoint="/blog/{path}"}'
+        values: '9 10 11 1+0x17'
+      - series: 'axum_http_requests_duration_seconds_sum{job="blog",instance="a",method="GET",endpoint="/blog/{path}"}'
+        values: '9 10 11 1+0x17'
+      - series: 'up{job="blog",instance="b"}'
+        values: '0 1+0x19'
+      - series: 'egoroff_blog_article_duration_seconds_count{job="blog",instance="b",phase="queue"}'
+        values: '_ 100+0x19'
+      - series: 'egoroff_blog_article_duration_seconds_sum{job="blog",instance="b",phase="queue"}'
+        values: '_ 50+0x19'
+      - series: 'axum_http_requests_duration_seconds_count{job="blog",instance="b",method="GET",endpoint="/blog/{path}"}'
+        values: '_ 100+0x19'
+      - series: 'axum_http_requests_duration_seconds_sum{job="blog",instance="b",method="GET",endpoint="/blog/{path}"}'
+        values: '_ 100+0x19'
+    promql_expr_test:
+      - expr: $(panel_query 16)
+        eval_time: 5m
+        exp_samples:
+          - labels: '{instance="a",phase="HTTP"}'
+            value: 1
+          - labels: '{instance="a",phase="queue"}'
+            value: 0.5
 YAML

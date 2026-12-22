@@ -1642,6 +1642,286 @@
             }
           }
         }
+      },
+      "panel-15": {
+        "kind": "Panel",
+        "spec": {
+          "id": 15,
+          "title": "Статьи блога · задержка по этапам",
+          "description": "Среднее за каждый интервал графика. GET и HEAD /blog/{path} по экземплярам с учётом фильтра Endpoint. queue — ожидание блокирующего пула и мьютекса SQLite, lookup — чтение из SQLite, включая поиск перенаправления, render — подготовка статьи, включая кэш и типографику. Число замеров этапов и HTTP может различаться, например при перенаправлении или некорректном запросе. render измеряется для найденных статей. HTTP включает middleware и шаблон страницы и показывается для экземпляров с замерами этапов в том же интервале.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "${DS_PROMETHEUS}"
+                      },
+                      "spec": {
+                        "expr": "(\nsum by (instance, phase) (\n  increase(egoroff_blog_article_duration_seconds_sum{job=\"$job\",phase=~\"queue|lookup|render\"}[$__interval] anchored)\n  or label_replace(\n    (first_over_time(egoroff_blog_article_duration_seconds_sum{job=\"$job\",phase=~\"queue|lookup|render\"}[$__interval]) unless egoroff_blog_article_duration_seconds_sum{job=\"$job\",phase=~\"queue|lookup|render\"} offset $__interval)\n    unless on (job, instance) (up{job=\"$job\"} offset $__interval == 0),\n    \"initial\", \"1\", \"\", \"\"\n  )\n)\n/\n(sum by (instance, phase) (\n  increase(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__interval] anchored)\n  or label_replace(\n    (first_over_time(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__interval]) unless egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"} offset $__interval)\n    unless on (job, instance) (up{job=\"$job\"} offset $__interval == 0),\n    \"initial\", \"1\", \"\", \"\"\n  )\n) > 0)\n)\nand on (instance) present_over_time(axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__interval])\nor label_replace(\nsum by (instance) (\n  increase(axum_http_requests_duration_seconds_sum{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__interval] anchored)\n  or label_replace(\n    (first_over_time(axum_http_requests_duration_seconds_sum{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__interval]) unless axum_http_requests_duration_seconds_sum{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"} offset $__interval)\n    unless on (job, instance) (up{job=\"$job\"} offset $__interval == 0),\n    \"initial\", \"1\", \"\", \"\"\n  )\n)\n/\n(sum by (instance) (\n  increase(axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__interval] anchored)\n  or label_replace(\n    (first_over_time(axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__interval]) unless axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"} offset $__interval)\n    unless on (job, instance) (up{job=\"$job\"} offset $__interval == 0),\n    \"initial\", \"1\", \"\", \"\"\n  )\n) > 0),\n  \"phase\", \"HTTP\", \"\", \"\"\n)\nand on (instance) (\n  sum by (instance) (\n    increase(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__interval] anchored)\n    or label_replace(\n      (first_over_time(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__interval]) unless egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"} offset $__interval)\n      unless on (job, instance) (up{job=\"$job\"} offset $__interval == 0),\n      \"initial\", \"1\", \"\", \"\"\n    )\n  ) > 0\n)",
+                        "legendFormat": "{{phase}} · {{instance}}",
+                        "range": true,
+                        "instant": false
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [],
+              "queryOptions": {
+                "interval": "1m",
+                "maxDataPoints": 360
+              }
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "timeseries",
+            "version": "13.0.1",
+            "spec": {
+              "options": {
+                "annotations": {
+                  "clustering": -1,
+                  "multiLane": false
+                },
+                "legend": {
+                  "calcs": [
+                    "max"
+                  ],
+                  "displayMode": "table",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "unit": "s",
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      }
+                    ]
+                  },
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "axisLabel": "",
+                    "axisPlacement": "auto",
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.6,
+                    "drawStyle": "points",
+                    "fillOpacity": 10,
+                    "gradientMode": "none",
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "insertNulls": false,
+                    "lineInterpolation": "linear",
+                    "lineWidth": 2,
+                    "pointSize": 5,
+                    "scaleDistribution": {
+                      "type": "linear"
+                    },
+                    "showPoints": "always",
+                    "showValues": false,
+                    "spanNulls": false,
+                    "stacking": {
+                      "group": "A",
+                      "mode": "none"
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  }
+                },
+                "overrides": []
+              }
+            }
+          }
+        }
+      },
+      "panel-16": {
+        "kind": "Panel",
+        "spec": {
+          "id": 16,
+          "title": "Статьи блога · этапы за период",
+          "description": "Среднее по всем замерам за выбранный период. GET и HEAD /blog/{path} по экземплярам с учётом фильтра Endpoint. queue — ожидание блокирующего пула и мьютекса SQLite, lookup — чтение из SQLite, включая поиск перенаправления, render — подготовка статьи, включая кэш и типографику. Число замеров этапов и HTTP может различаться, например при перенаправлении или некорректном запросе. render измеряется для найденных статей. HTTP включает middleware и шаблон страницы и показывается для экземпляров с замерами этапов в том же интервале.",
+          "links": [],
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "query": {
+                      "kind": "DataQuery",
+                      "group": "prometheus",
+                      "version": "v0",
+                      "datasource": {
+                        "name": "${DS_PROMETHEUS}"
+                      },
+                      "spec": {
+                        "expr": "(\nsum by (instance, phase) (\n  increase(egoroff_blog_article_duration_seconds_sum{job=\"$job\",phase=~\"queue|lookup|render\"}[$__range] anchored)\n  or label_replace(\n    (first_over_time(egoroff_blog_article_duration_seconds_sum{job=\"$job\",phase=~\"queue|lookup|render\"}[$__range]) unless egoroff_blog_article_duration_seconds_sum{job=\"$job\",phase=~\"queue|lookup|render\"} offset $__range)\n    unless on (job, instance) (up{job=\"$job\"} offset $__range == 0),\n    \"initial\", \"1\", \"\", \"\"\n  )\n)\n/\n(sum by (instance, phase) (\n  increase(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__range] anchored)\n  or label_replace(\n    (first_over_time(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__range]) unless egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"} offset $__range)\n    unless on (job, instance) (up{job=\"$job\"} offset $__range == 0),\n    \"initial\", \"1\", \"\", \"\"\n  )\n) > 0)\n)\nand on (instance) present_over_time(axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__range])\nor label_replace(\nsum by (instance) (\n  increase(axum_http_requests_duration_seconds_sum{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__range] anchored)\n  or label_replace(\n    (first_over_time(axum_http_requests_duration_seconds_sum{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__range]) unless axum_http_requests_duration_seconds_sum{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"} offset $__range)\n    unless on (job, instance) (up{job=\"$job\"} offset $__range == 0),\n    \"initial\", \"1\", \"\", \"\"\n  )\n)\n/\n(sum by (instance) (\n  increase(axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__range] anchored)\n  or label_replace(\n    (first_over_time(axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"}[$__range]) unless axum_http_requests_duration_seconds_count{job=\"$job\",method=~\"GET|HEAD\",endpoint=\"/blog/{path}\",endpoint=~\"$endpoint\"} offset $__range)\n    unless on (job, instance) (up{job=\"$job\"} offset $__range == 0),\n    \"initial\", \"1\", \"\", \"\"\n  )\n) > 0),\n  \"phase\", \"HTTP\", \"\", \"\"\n)\nand on (instance) (\n  sum by (instance) (\n    increase(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__range] anchored)\n    or label_replace(\n      (first_over_time(egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"}[$__range]) unless egoroff_blog_article_duration_seconds_count{job=\"$job\",phase=~\"queue|lookup|render\"} offset $__range)\n      unless on (job, instance) (up{job=\"$job\"} offset $__range == 0),\n      \"initial\", \"1\", \"\", \"\"\n    )\n  ) > 0\n)",
+                        "legendFormat": "{{phase}} · {{instance}}",
+                        "instant": true,
+                        "range": false,
+                        "format": "table"
+                      }
+                    },
+                    "refId": "A",
+                    "hidden": false
+                  }
+                }
+              ],
+              "transformations": [
+                {
+                  "kind": "Transformation",
+                  "group": "organize",
+                  "spec": {
+                    "options": {
+                      "excludeByName": {
+                        "Time": true
+                      },
+                      "indexByName": {
+                        "instance": 0,
+                        "phase": 1,
+                        "Value": 2
+                      },
+                      "renameByName": {
+                        "instance": "Экземпляр",
+                        "phase": "Этап",
+                        "Value": "Среднее"
+                      }
+                    }
+                  }
+                }
+              ],
+              "queryOptions": {}
+            }
+          },
+          "vizConfig": {
+            "kind": "VizConfig",
+            "group": "table",
+            "version": "13.0.1",
+            "spec": {
+              "options": {
+                "cellHeight": "sm",
+                "showHeader": true,
+                "sortBy": [
+                  {
+                    "desc": false,
+                    "displayName": "Экземпляр"
+                  },
+                  {
+                    "desc": false,
+                    "displayName": "Этап"
+                  }
+                ]
+              },
+              "fieldConfig": {
+                "defaults": {
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "value": 0,
+                        "color": "green"
+                      }
+                    ]
+                  },
+                  "color": {
+                    "mode": "thresholds"
+                  },
+                  "custom": {
+                    "align": "auto",
+                    "cellOptions": {
+                      "type": "auto"
+                    },
+                    "filterable": true,
+                    "inspect": false
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Экземпляр"
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.width",
+                        "value": 245
+                      },
+                      {
+                        "id": "custom.tooltip.field",
+                        "value": "Экземпляр"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Этап"
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.width",
+                        "value": 100
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Среднее"
+                    },
+                    "properties": [
+                      {
+                        "id": "unit",
+                        "value": "s"
+                      },
+                      {
+                        "id": "decimals",
+                        "value": 3
+                      },
+                      {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "mode": "gradient",
+                          "type": "gauge"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
       }
     },
     "layout": {
@@ -1827,6 +2107,32 @@
               "element": {
                 "kind": "ElementReference",
                 "name": "panel-14"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 0,
+              "y": 38,
+              "width": 12,
+              "height": 10,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-15"
+              }
+            }
+          },
+          {
+            "kind": "GridLayoutItem",
+            "spec": {
+              "x": 12,
+              "y": 38,
+              "width": 12,
+              "height": 10,
+              "element": {
+                "kind": "ElementReference",
+                "name": "panel-16"
               }
             }
           }
