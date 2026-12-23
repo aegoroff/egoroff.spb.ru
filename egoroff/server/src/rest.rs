@@ -25,7 +25,6 @@ use kernel::search::{SearchItem, SearchResponse, SnippetSegment, SourceKind};
 use kernel::session::SqliteSessionStore;
 use kernel::sqlite::{Mode, Sqlite};
 use kernel::users::Users;
-use rand::RngExt;
 use std::collections::HashSet;
 use std::env;
 use std::path::Path;
@@ -97,8 +96,7 @@ pub fn create_routes(
     let http_client = reqwest::Client::builder().build()?;
     let apache_docs = handlers::portfolio::read_apache_documents(base_path)?;
 
-    let secret = rand::rng().random::<[u8; 64]>();
-    let session_store = SqliteSessionStore::open(&sessions_path, &secret)?;
+    let session_store = SqliteSessionStore::open(&sessions_path)?;
     session_store.cleanup()?;
 
     let oauth_routes = oauth2_routes(&sqlite, &http_client)?;
@@ -435,7 +433,7 @@ mod tests {
         let routes = oauth2_routes(&sqlite, &http_client)?;
         let storage = Database::new(sqlite);
         let sessions_path = data.path().join(crate::SESSIONS_DATABASE);
-        let sessions = SqliteSessionStore::open(&sessions_path, &[0; 64])?;
+        let sessions = SqliteSessionStore::open(&sessions_path)?;
         let app: Router = routes
             .layer(SessionManagerLayer::new(sessions))
             .with_state(Arc::new(PageContext {

@@ -1701,7 +1701,6 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-trait",
- "base64 0.23.1",
  "chrono",
  "ego-tree",
  "itertools",
@@ -3230,7 +3229,6 @@ dependencies = [
  "mime_guess",
  "oauth2",
  "percent-encoding",
- "rand 0.10.5",
  "reqwest 0.13.5",
  "rstest",
  "rusqlite",

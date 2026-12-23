@@ -31,6 +31,11 @@ pub struct OperationResult<'a> {
     pub result: &'a str,
 }
 
+#[derive(Deserialize)]
+pub struct PageQuery {
+    pub page: Option<i32>,
+}
+
 /// Represents a request for a blog.
 #[derive(Deserialize, Serialize, Default)]
 pub struct BlogRequest {
@@ -189,12 +194,9 @@ pub struct Error {
 
 /// Represents an authentication request in the application.
 #[derive(Debug, Deserialize)]
-#[allow(dead_code)]
 pub struct AuthRequest {
     /// The authorization code.
     pub code: String,
-    /// The scope of the authorization (optional).
-    pub scope: Option<String>,
     /// The CSRF token for the request.
     pub state: CsrfToken,
 }
@@ -310,6 +312,25 @@ mod tests {
     use rstest::rstest;
 
     use super::*;
+
+    #[rstest]
+    #[case("/", None)]
+    #[case("/?page=2", Some(2))]
+    #[case("/?page=3&year=ignored", Some(3))]
+    fn page_query_reads_only_page(
+        #[case] url: &str,
+        #[case] expected: Option<i32>,
+    ) -> anyhow::Result<()> {
+        // Arrange
+        let uri = url.parse()?;
+
+        // Act
+        let axum::extract::Query(query) = axum::extract::Query::<PageQuery>::try_from_uri(&uri)?;
+
+        // Assert
+        assert_eq!(expected, query.page);
+        Ok(())
+    }
 
     fn authenticated_user() -> User {
         User {

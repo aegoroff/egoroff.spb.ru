@@ -4,7 +4,6 @@ use std::{
 };
 
 use async_trait::async_trait;
-use base64::{Engine as _, engine::general_purpose};
 use chrono::Utc;
 use rusqlite::{Connection, params};
 
@@ -20,8 +19,8 @@ pub struct SqliteSessionStore {
 }
 
 impl SqliteSessionStore {
-    pub fn open(path: &Path, secret: &[u8]) -> anyhow::Result<SqliteSessionStore> {
-        let conn = SqliteSessionStore::create_connection(path)?;
+    pub fn open(path: &Path) -> anyhow::Result<Self> {
+        let conn = Self::create_connection(path)?;
         conn.execute(
             r"
                     CREATE TABLE IF NOT EXISTS session (
@@ -32,30 +31,6 @@ impl SqliteSessionStore {
                  ",
             [],
         )?;
-
-        conn.execute(
-            r"
-                    CREATE TABLE IF NOT EXISTS secret (
-                        secret TEXT PRIMARY KEY NOT NULL
-                    )
-                 ",
-            [],
-        )?;
-
-        let mut stmt = conn.prepare("SELECT COUNT(1) FROM secret")?;
-        let secret_count: i32 = stmt.query_row([], |row| row.get(0))?;
-        if secret_count == 0 {
-            let mut stmt = conn.prepare(
-                r"
-                INSERT INTO secret
-                  (secret) VALUES (?1)
-                ",
-            )?;
-            let secret = general_purpose::STANDARD.encode(secret);
-            let parameters = params![secret];
-            stmt.execute(parameters)?;
-        }
-        drop(stmt);
 
         Ok(Self {
             conn: Arc::new(Mutex::new(conn)),
@@ -69,21 +44,6 @@ impl SqliteSessionStore {
         stmt.execute(params![Utc::now().timestamp()])?;
 
         Ok(())
-    }
-
-    pub fn get_secret(&self) -> anyhow::Result<Vec<u8>> {
-        let conn = self.connection();
-        let mut stmt = conn.prepare("SELECT secret FROM secret")?;
-        let encoded: String = stmt.query_row([], |row| {
-            let s: String = row.get(0)?;
-            Ok(s)
-        })?;
-
-        let result = general_purpose::STANDARD
-            .decode(encoded)
-            .unwrap_or_default();
-
-        Ok(result)
     }
 
     /// A poisoned lock still guards a usable connection: every statement is atomic.
@@ -195,27 +155,24 @@ impl SqliteSessionStore {
 
 #[cfg(test)]
 mod tests {
-    #![allow(clippy::unwrap_used)]
     use super::*;
     use crate::lock_test;
     use rstest::{fixture, rstest};
     use tower_sessions::cookie::time::{Duration, OffsetDateTime};
 
-    const SECRET: &[u8] = b"secret";
-
     #[fixture]
-    fn store() -> SqliteSessionStore {
-        SqliteSessionStore::open(Path::new(":memory:"), SECRET).unwrap()
+    fn store() -> anyhow::Result<SqliteSessionStore> {
+        SqliteSessionStore::open(Path::new(":memory:"))
     }
 
-    fn record(expires_in: Duration) -> Record {
-        Record {
+    fn record(expires_in: Duration) -> anyhow::Result<Record> {
+        Ok(Record {
             id: Id::default(),
             data: [(String::from("user"), serde_json::json!("egr"))]
                 .into_iter()
                 .collect(),
-            expiry_date: OffsetDateTime::now_utc().replace_nanosecond(0).unwrap() + expires_in,
-        }
+            expiry_date: OffsetDateTime::now_utc().replace_nanosecond(0)? + expires_in,
+        })
     }
 
     #[rstest]
@@ -223,63 +180,78 @@ mod tests {
     #[case(Duration::hours(-1), false)]
     #[tokio::test]
     async fn load_returns_only_unexpired_saved_record(
-        store: SqliteSessionStore,
+        store: anyhow::Result<SqliteSessionStore>,
         #[case] expires_in: Duration,
         #[case] expected_found: bool,
-    ) {
+    ) -> anyhow::Result<()> {
         // arrange
-        let saved = record(expires_in);
-        store.save(&saved).await.unwrap();
+        let store = store?;
+        let saved = record(expires_in)?;
+        store.save(&saved).await?;
 
         // act
-        let loaded = store.load(&saved.id).await.unwrap();
+        let loaded = store.load(&saved.id).await?;
 
         // assert
         assert_eq!(expected_found.then_some(saved), loaded);
+        Ok(())
     }
 
     #[tokio::test(flavor = "current_thread")]
-    async fn save_waiting_for_database_lock_does_not_block_runtime() {
+    async fn save_waiting_for_database_lock_does_not_block_runtime() -> anyhow::Result<()> {
         // arrange
         let path = lock_test::temp_db("session-lock");
-        let store = SqliteSessionStore::open(&path, SECRET).unwrap();
-        let saved = record(Duration::hours(1));
+        let store = SqliteSessionStore::open(&path)?;
+        let saved = record(Duration::hours(1))?;
 
         // act
         let (stall, result) =
             lock_test::stall_while_locked(&path, async move { store.save(&saved).await }).await;
 
         // assert
-        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_file(&path)?;
         assert!(result.is_ok());
         assert!(
             stall < lock_test::LOCK_TIME / 2,
             "runtime was blocked for {stall:?}"
         );
+        Ok(())
     }
 
     #[rstest]
     #[tokio::test]
-    async fn delete_removes_saved_record(store: SqliteSessionStore) {
+    async fn delete_removes_saved_record(
+        store: anyhow::Result<SqliteSessionStore>,
+    ) -> anyhow::Result<()> {
         // arrange
-        let saved = record(Duration::hours(1));
-        store.save(&saved).await.unwrap();
+        let store = store?;
+        let saved = record(Duration::hours(1))?;
+        store.save(&saved).await?;
 
         // act
-        store.delete(&saved.id).await.unwrap();
+        store.delete(&saved.id).await?;
 
         // assert
-        assert!(store.load(&saved.id).await.unwrap().is_none());
+        assert!(store.load(&saved.id).await?.is_none());
+        Ok(())
     }
 
-    #[rstest]
-    fn get_secret_returns_secret_stored_on_open(store: SqliteSessionStore) {
+    #[tokio::test]
+    async fn saved_session_survives_reopening_the_database() -> anyhow::Result<()> {
         // arrange
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("sessions.db");
+        let saved = record(Duration::hours(1))?;
+        let store = SqliteSessionStore::open(&path)?;
+        store.save(&saved).await?;
+        drop(store);
 
         // act
-        let actual = store.get_secret().unwrap();
+        let reopened = SqliteSessionStore::open(&path)?;
+        let loaded = reopened.load(&saved.id).await?;
 
         // assert
-        assert_eq!(SECRET, actual.as_slice());
+        assert_eq!(Some(saved), loaded);
+        Ok(())
     }
 }

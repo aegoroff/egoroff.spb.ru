@@ -1,9 +1,10 @@
 use kernel::{
     blog::Lookup,
-    domain::{ApiResult, Archive, Post, PostsRequest},
+    domain::{ApiResult, Archive, Post},
 };
 
 use crate::body::Content;
+use crate::domain::PageQuery;
 use axum::response::Redirect;
 
 use super::{
@@ -188,7 +189,7 @@ pub async fn serve_archive_api(
 
 pub async fn serve_posts_admin_api(
     State(page_context): State<Arc<PageContext<'_>>>,
-    Query(request): Query<PostsRequest>,
+    Query(request): Query<PageQuery>,
 ) -> JsonResult<ApiResult<Post>> {
     Ok(Json(page_context.blog.admin_page(request.page).await?))
 }

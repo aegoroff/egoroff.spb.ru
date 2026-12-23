@@ -1,10 +1,10 @@
 use anyhow::Context;
 use kernel::{
-    domain::{ApiResult, Download, DownloadsRequest, Folder},
+    domain::{ApiResult, Download, Folder},
     typograph::typograph,
 };
 
-use crate::domain::{Apache, Downloadable, FilesContainer};
+use crate::domain::{Apache, Downloadable, FilesContainer, PageQuery};
 use crate::file_store::{StoredFile, is_safe_path_segment};
 use axum::response::Redirect;
 
@@ -199,7 +199,7 @@ pub async fn serve_download_delete(
 
 pub async fn serve_downloads_admin_api(
     State(page_context): State<Arc<PageContext<'_>>>,
-    Query(request): Query<DownloadsRequest>,
+    Query(request): Query<PageQuery>,
 ) -> JsonResult<ApiResult<Download>> {
     Ok(Json(page_context.downloads.admin_page(request.page).await?))
 }

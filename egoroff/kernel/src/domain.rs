@@ -1,5 +1,5 @@
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
-use utoipa::{IntoParams, ToSchema};
+use utoipa::ToSchema;
 
 /// Represents a user in the system.
 #[derive(Debug, Default, Clone, Deserialize, Serialize)]
@@ -102,16 +102,6 @@ pub struct PostsRequest {
     ///
     /// The public blog listing ignores this flag and always counts public posts.
     pub include_private: Option<bool>,
-}
-
-/// Request for retrieving downloads.
-///
-/// This struct holds a single parameter for specifying the page number of
-/// downloads to retrieve.
-#[derive(Deserialize, Serialize, Default, Clone, IntoParams)]
-pub struct DownloadsRequest {
-    /// The page number of downloads to retrieve (optional).
-    pub page: Option<i32>,
 }
 
 /// A time period with start and end dates in UTC.

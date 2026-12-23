@@ -125,18 +125,13 @@ pub trait OAuthProfile: Sized + Send + Sync + DeserializeOwned {
 
 // https://developers.google.com/identity/openid-connect/openid-connect#obtainuserinfo
 #[derive(Deserialize, Default, Debug)]
-#[allow(dead_code)]
 pub struct GoogleUser {
     pub sub: String,
     pub name: Option<String>,
-    pub given_name: Option<String>,
-    pub family_name: Option<String>,
-    pub profile: Option<String>,
     pub picture: Option<String>,
     pub email: Option<String>,
-    pub email_verified: bool,
-    pub gender: Option<String>,
-    pub hd: Option<String>,
+    #[serde(rename = "email_verified")]
+    _email_verified: bool,
 }
 
 #[derive(Deserialize, Default, Debug)]
@@ -150,14 +145,11 @@ pub struct GithubUser {
 
 // https://yandex.ru/dev/id/doc/dg/api-id/reference/response.html
 #[derive(Deserialize, Default, Debug)]
-#[allow(dead_code)]
 pub struct YandexUser {
     pub login: String,
     pub id: String,
-    pub real_name: Option<String>,
     pub display_name: Option<String>,
     pub default_email: Option<String>,
-    pub is_avatar_empty: Option<bool>,
     pub default_avatar_id: Option<String>,
 }
 
@@ -415,4 +407,22 @@ fn create_oauth_client(
         .set_auth_uri(auth)
         .set_redirect_uri(RedirectUrl::new(provider.redirect_url.clone())?);
     Ok(client)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::GoogleUser;
+    use rstest::rstest;
+
+    #[rstest]
+    #[case(r#"{"sub":"123","email_verified":true,"given_name":"Alex"}"#, true)]
+    #[case(r#"{"sub":"123","email_verified":false}"#, true)]
+    #[case(r#"{"sub":"123"}"#, false)]
+    fn google_profile_requires_email_verified(#[case] body: &str, #[case] accepted: bool) {
+        // Act
+        let profile = serde_json::from_str::<GoogleUser>(body);
+
+        // Assert
+        assert_eq!(accepted, profile.is_ok());
+    }
 }
