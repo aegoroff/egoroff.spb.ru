@@ -13,7 +13,7 @@ clap = { version = "4.6.10", features = ["std", "color", "suggestions", "cargo"]
 tokio = { workspace = true, features = ["full"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-mimalloc = "=0.1.52"
+mimalloc = "=3.7.3"
 
 [lints]
 workspace = true
