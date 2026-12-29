@@ -5,7 +5,7 @@
     "": {
       "name": "ui.egoroff.spb.ru",
       "dependencies": {
-        "@fontsource-variable/noto-serif": "^6.0.0",
+        "@fontsource-variable/noto-serif": "^6.0.1",
         "@fontsource-variable/open-sans": "^5.3.1",
         "@fortawesome/fontawesome-svg-core": "^7.3.1",
         "@fortawesome/free-brands-svg-icons": "^7.3.1",
@@ -68,7 +68,7 @@
 
     "@fontsource-utils/scss": ["@fontsource-utils/scss@0.4.0", "", {}, "sha512-uzzcugRCHQELAJK2q/yUsRdPLzYiP2aS0QgY+/S99JFkEmXaoSDxAoICekiJNdXHELPT8fc3IuzWQTAbf3ljXA=="],
 
-    "@fontsource-variable/noto-serif": ["@fontsource-variable/noto-serif@6.0.0", "", {}, "sha512-Ml+gXHEswVAJcbckJkLHAzkPCdDltkt0SpsBQ0I4QT3v/ZMSQao2e/6IPmfdrtUNl04RaYs9CXcK3AH/Uqt0wA=="],
+    "@fontsource-variable/noto-serif": ["@fontsource-variable/noto-serif@6.0.1", "", {}, "sha512-+Ovqwty2Wb/yf1IotLV4LSFXupI81UhTKspVCB76p0xed0mN10cK5asD8bL15zNMjT7Pu6z4WLq9JxZq97PXPw=="],
 
     "@fontsource-variable/open-sans": ["@fontsource-variable/open-sans@5.3.1", "", {}, "sha512-RUh85+SXmZSgMMB6oNyjmGtJPPaaYOlgvgMGtty+W8XDvJ/Pq9b5Pdt2sdEkEP65kkRiaIFS/P49hHs4TQgj8w=="],
 
