@@ -6,7 +6,7 @@
       "name": "ui.egoroff.spb.ru",
       "dependencies": {
         "@fontsource-variable/noto-serif": "^6.0.1",
-        "@fontsource-variable/open-sans": "^5.3.1",
+        "@fontsource-variable/open-sans": "^6.0.0",
         "@fortawesome/fontawesome-svg-core": "^7.3.1",
         "@fortawesome/free-brands-svg-icons": "^7.3.1",
         "@fortawesome/free-solid-svg-icons": "^7.3.1",
@@ -70,7 +70,7 @@
 
     "@fontsource-variable/noto-serif": ["@fontsource-variable/noto-serif@6.0.1", "", {}, "sha512-+Ovqwty2Wb/yf1IotLV4LSFXupI81UhTKspVCB76p0xed0mN10cK5asD8bL15zNMjT7Pu6z4WLq9JxZq97PXPw=="],
 
-    "@fontsource-variable/open-sans": ["@fontsource-variable/open-sans@5.3.1", "", {}, "sha512-RUh85+SXmZSgMMB6oNyjmGtJPPaaYOlgvgMGtty+W8XDvJ/Pq9b5Pdt2sdEkEP65kkRiaIFS/P49hHs4TQgj8w=="],
+    "@fontsource-variable/open-sans": ["@fontsource-variable/open-sans@6.0.0", "", {}, "sha512-0EHlV6DGz5YH74JWTpaFPrXMsr2VsV2P/FKagDM/RJkwRzDbXEEbWLciOI/vWSuG6OcW7nHW3eUi4aG/AA0GoA=="],
 
     "@fortawesome/fontawesome-common-types": ["@fortawesome/fontawesome-common-types@7.3.1", "", {}, "sha512-k0C0sdHmZtAo6dRDtd1Z/qcpyHbL0CKsjV8seMY/21xGhY5Wsv0XRmiI/xEEH4y2c9b1+jvgNs/3EqhV27yUEA=="],
 
