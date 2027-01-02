@@ -12,13 +12,6 @@ export default defineConfig(({ mode }) => ({
       '@': resolve(uiRoot, 'src'),
     },
   },
-  css: {
-    preprocessorOptions: {
-      scss: {
-        api: 'modern-compiler',
-      },
-    },
-  },
   build: {
     outDir: resolve(uiRoot, '../static/dist'),
     emptyOutDir: true,
