@@ -1,17 +1,31 @@
 const js = require("@eslint/js");
+const { defineConfig } = require("eslint/config");
 const globals = require("globals");
 const tseslint = require("typescript-eslint");
 const pluginVue = require("eslint-plugin-vue");
 
-module.exports = [
+module.exports = defineConfig(
   {
     files: ["**/*.{js,mjs,cjs,ts,mts,cts,vue}"],
-    ...js.configs.recommended,
+    extends: [js.configs.recommended]
+  },
+  {
+    files: ["**/*.{ts,mts,cts,vue}"],
+    extends: [tseslint.configs.recommended]
+  },
+  {
+    files: ["src/**/*.{js,mjs,ts,mts,vue}"],
+    ignores: ["**/*.test.ts"],
     languageOptions: {
       globals: globals.browser
     }
   },
-  ...tseslint.configs.recommended,
+  {
+    files: ["**/*.cjs"],
+    languageOptions: {
+      globals: globals.node
+    }
+  },
   ...pluginVue.configs["flat/essential"],
   {
     files: ["**/*.vue"],
@@ -22,6 +36,6 @@ module.exports = [
     }
   },
   {
-    ignores: ["**/dist/**", "**/node_modules/**", "**/*.d.ts"]
+    ignores: ["**/dist/**", "**/node_modules/**"]
   }
-];
+);

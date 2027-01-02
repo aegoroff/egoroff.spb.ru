@@ -10,7 +10,7 @@
     "build": "bun run typecheck && vite build && bun scripts/inject-askama-assets.ts",
     "devbuild": "vite build --mode development && bun scripts/inject-askama-assets.ts",
     "test": "bun test",
-    "lint": "eslint src/"
+    "lint": "eslint ."
   },
   "dependencies": {
     "@fontsource-variable/noto-serif": "^6.0.2",
