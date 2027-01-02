@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc --noEmit && vue-tsc --noEmit",
-    "typecheck:ts": "tsc --noEmit",
-    "typecheck:vue": "vue-tsc --noEmit",
+    "typecheck": "bun run typecheck:ts && bun run typecheck:vue",
+    "typecheck:ts": "tsc -p tsconfig.tools.json",
+    "typecheck:vue": "vue-tsc -p tsconfig.app.json",
     "build": "bun run typecheck && vite build && bun scripts/inject-askama-assets.ts",
     "devbuild": "vite build --mode development && bun scripts/inject-askama-assets.ts",
     "test": "bun test",

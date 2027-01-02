@@ -6,15 +6,9 @@
     "jsx": "preserve",
     "importHelpers": true,
     "moduleResolution": "bundler",
-    "skipLibCheck": true,
-    "noUncheckedSideEffectImports": false,
     "noEmit": true,
     "sourceMap": true,
     "rootDir": ".",
-    "types": [
-      "vite/client",
-      "@types/bun"
-    ],
     "paths": {
       "@/*": [
         "./src/*"
@@ -26,14 +20,9 @@
       "dom.iterable"
     ]
   },
-  "include": [
-    "vite.config.ts",
-    "scripts/**/*.ts",
-    "src/**/*.ts",
-    "src/**/*.vue",
-    "src/**/*.d.ts"
-  ],
-  "exclude": [
-    "node_modules"
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.app.json" },
+    { "path": "./tsconfig.tools.json" }
   ]
 }

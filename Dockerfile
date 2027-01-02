@@ -14,7 +14,7 @@ COPY static/robots.txt /static/
 COPY ui/vite.config.ts ./
 COPY ui/build.html ./
 COPY ui/scripts/ ./scripts/
-COPY ui/tsconfig.json ./
+COPY ui/tsconfig*.json ./
 RUN bun run build
 
 # Generate the documentation from the checked-in XML and XSL.

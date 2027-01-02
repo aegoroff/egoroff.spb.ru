@@ -84,6 +84,8 @@ Production assets are embedded into the Rust binary via `rust-embed`, so **build
 
    The project uses [typescript-native-bridge](https://github.com/johnsoncodehk/typescript-native-bridge) as `typescript` so `tsc` and `vue-tsc` check the project with TypeScript 7.1.2. The bridge exposes the TypeScript 6 API for Vue and ESLint, so `tsc --version` reports 6.0.3. On Linux the bridge requires glibc 2.35 or later.
 
+   Run `bun run typecheck` to check both projects listed in `ui/tsconfig.json`. The app uses `vue-tsc` with Vite's browser types. The Vite config, scripts and tests use `tsc` with Bun types.
+
 2. **Build Apache documentation** from the repository root.
    ```bash
    just apache
