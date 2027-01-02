@@ -14,7 +14,7 @@ test('escapes result text, rejects unsafe links and labels untitled results', as
     configFile: false,
     plugins: [vue()],
     resolve: { alias: { '@': source } },
-    server: { middlewareMode: true, watch: null },
+    server: { middlewareMode: true, watch: null, ws: false },
   })
   const items: SearchResult[] = [{
     kind: 'page',
