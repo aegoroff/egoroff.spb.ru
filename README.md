@@ -43,7 +43,7 @@ The project consists of several components:
 - **Serde** for serialization
 
 ### Frontend
-- **Vue.js 3** with TypeScript
+- **Vue.js 3** with TypeScript 7
 - **Bootstrap 5** for styling
 - **FontAwesome** for icons
 - **Axios** for HTTP requests
@@ -81,6 +81,8 @@ Production assets are embedded into the Rust binary via `rust-embed`, so **build
    ```
 
    Both builds generate Askama templates with the CSS and JavaScript paths from the Vite manifest. Rebuild and restart the Rust server to see changes to public pages and the admin UI.
+
+   The project uses [typescript-native-bridge](https://github.com/johnsoncodehk/typescript-native-bridge) as `typescript` so `tsc` and `vue-tsc` check the project with TypeScript 7.1.2. The bridge exposes the TypeScript 6 API for Vue and ESLint, so `tsc --version` reports 6.0.3. On Linux the bridge requires glibc 2.35 or later.
 
 2. **Build Apache documentation** from the repository root.
    ```bash
