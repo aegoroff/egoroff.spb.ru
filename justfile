@@ -1,7 +1,6 @@
 # egoroff.spb.ru task runner
 #
-# Backend workspace lives in ./egoroff; recipes use --manifest-path so they
-# can be invoked from the repo root. Frontend recipes operate in ./ui.
+# Run Cargo from the workspace so it loads egoroff/.cargo/config.toml.
 
 # Show available recipes
 default:
@@ -12,32 +11,32 @@ default:
 # Build the workspace (debug)
 [group('backend')]
 build:
-    cargo build --manifest-path egoroff/Cargo.toml
+    cd egoroff && cargo build --workspace
 
 # Build the workspace (release)
 [group('backend')]
 build-release:
-    cargo build --manifest-path egoroff/Cargo.toml --release
+    cd egoroff && cargo build --workspace --release
 
 # Run all tests
 [group('backend')]
 test:
-    cargo test --manifest-path egoroff/Cargo.toml --workspace --all-features
+    cd egoroff && cargo test --workspace --all-features
 
 # Lint the workspace with pedantic clippy
 [group('backend')]
 clippy:
-    cargo clippy --manifest-path egoroff/Cargo.toml --workspace -- -W clippy::pedantic
+    cd egoroff && cargo clippy --workspace --all-targets --all-features -- -D warnings -W clippy::pedantic
 
 # Format the Rust sources
 [group('backend')]
 fmt:
-    cargo fmt --manifest-path egoroff/Cargo.toml
+    cd egoroff && cargo fmt --all
 
 # Remove build artifacts
 [group('backend')]
 clean:
-    cargo clean --manifest-path egoroff/Cargo.toml
+    cd egoroff && cargo clean
 
 # ===== Frontend (Vue + bun, in ./ui) =====
 
