@@ -33,6 +33,11 @@ clippy:
 fmt:
     cd egoroff && cargo fmt --all
 
+# Check Rust formatting without editing files
+[group('backend')]
+fmt-check:
+    cd egoroff && cargo fmt --all -- --check
+
 # Remove build artifacts
 [group('backend')]
 clean:
@@ -60,7 +65,7 @@ lint:
 ui-test:
     cd ui && bun test --run
 
-# ===== Apache documentation (XSLT, optional) =====
+# ===== Apache documentation (XSLT) =====
 
 # Compile Apache XSLT documentation into templates/apache/
 [group('docs')]
@@ -165,5 +170,5 @@ docker tag=env("TAG", "master") cargo_mirror=env("CARGO_MIRROR", ""):
 
 # ===== Umbrella checks =====
 
-# Full pre-commit check: clippy + tests + frontend lint
-check: clippy test ui-test lint
+# Run PR checks, generating embedded assets before compiling Rust
+check: fmt-check lint ui-test ui-build apache clippy build test

@@ -9,19 +9,29 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Update rust
-        run: rustup update
+      - name: Update Rust
+        run: |
+          rustup update
+          rustup component add clippy rustfmt
       - uses: actions/checkout@v4
+      - name: Check Rust formatting
+        working-directory: ./egoroff
+        run: cargo fmt --all -- --check
       - name: Use Bun
         uses: oven-sh/setup-bun@v2
       - name: Install Dependencies
         working-directory: ./ui
         run: |
           bun install --frozen-lockfile
-      - name: Bun Build
+      - name: Lint frontend
         working-directory: ./ui
-        run: |
-          bun run build
+        run: bun run lint
+      - name: Test frontend
+        working-directory: ./ui
+        run: bun test --run
+      - name: Type-check and build frontend
+        working-directory: ./ui
+        run: bun run build
       - name: Install build deps
         run: |
           sudo apt-get update -y
@@ -32,9 +42,12 @@ jobs:
           jq -r '.[] | "\(.id) \(.stylesheet)"' apache/config.json | while read id xsl; do
             xsltproc --novalid -o templates/apache/$id.html apache/$xsl.xsl apache/$id.xml
           done
+      - name: Lint Rust
+        working-directory: ./egoroff
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings -W clippy::pedantic
       - name: Rust Build
         run: cargo build --workspace
         working-directory: ./egoroff
-      - name: Run tests
-        run: cargo test --workspace
+      - name: Test Rust
+        run: cargo test --workspace --all-features
         working-directory: ./egoroff

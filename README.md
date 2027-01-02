@@ -57,7 +57,9 @@ The project consists of several components:
 
 ## Prerequisites
 
-- Rust (latest stable)
+- Rust (latest stable, with Clippy and rustfmt for checks)
+- `lld` for linking on x86_64 Linux
+- `just` for the repository's task recipes
 - [Bun](https://bun.sh/) (frontend package manager and build)
 - `xsltproc` and `jq` for generating Apache documentation
 - Docker (optional)
@@ -253,12 +255,14 @@ egoroff.spb.ru/
 
 ### Available Commands
 
+After installing frontend dependencies, run `just check` from the repository root to reproduce the PR checks. It checks formatting, lints and tests the UI, builds the frontend and Apache documentation, then runs Clippy, builds Rust and tests the workspace.
+
 **Backend** (from `egoroff/`):
 
 - `cargo build` — build workspace (debug)
 - `cargo build --release` — production binary
-- `cargo test` — run tests
-- `cargo clippy --workspace -- -W clippy::pedantic` — lint
+- `cargo test` — test all workspace members
+- `cargo clippy --workspace --all-targets --all-features -- -D warnings -W clippy::pedantic` — lint
 - `cargo run -- server` — start the web server
 - `cargo run -- version` — show version information
 
@@ -269,7 +273,7 @@ egoroff.spb.ru/
 - `bun run devbuild` — development build to `static/dist/`
 - `bun run typecheck` — check TypeScript and Vue components
 - `bun test` — run frontend tests
-- `bun run lint` — ESLint check
+- `bun run lint` — lint UI sources, tests, scripts and configuration files
 
 ### Code Quality
 
